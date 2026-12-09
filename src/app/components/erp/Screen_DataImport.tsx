@@ -2,6 +2,7 @@
 // Screen: 數據遷移與匯入引擎 — Data Migration & Import Engine (1.F.1)
 // Full 6-module interactive wizard: Upload → Validate → Commit
 // ─────────────────────────────────────────────────────────────────────────────
+import { parseJsonResponse } from "./safeJson";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ERP } from "./erpTokens";
 import {
@@ -117,7 +118,7 @@ const MODULE_ICONS: Record<ModuleId, React.ReactNode> = {
 };
 
 const FALLBACK_MODULES: ModuleCard[] = [
-  { id: "students", step: 1, zh: "學生檔案", en: "Student Profiles", badge: "主檔 · 優先匯入", count: 0, required: [
+  { id: "students", step: 4, zh: "學生檔案", en: "Student Profiles", badge: "新學年點名紙 · 自動配對舊生", count: 0, required: [
     { key: "student_code", label: "學號/內聯網帳號" }, { key: "name_zh", label: "中文姓名" },
     { key: "name_en", label: "英文姓名" }, { key: "class_name", label: "班別" }, { key: "class_no", label: "班號" },
   ], optional: [
@@ -125,23 +126,23 @@ const FALLBACK_MODULES: ModuleCard[] = [
     { key: "sen_status", label: "SEN 狀態 (自動脫敏)", sensitive: true },
     { key: "emergency_phone", label: "緊急聯絡電話", sensitive: true },
   ], view_url: "/students" },
-  { id: "classes", step: 2, zh: "班級與動態分組", en: "Classes & Groups", badge: "行政班與教學分組", count: 0, required: [
+  { id: "classes", step: 5, zh: "班級與動態分組", en: "Classes & Groups", badge: "行政班與教學／選修分組", count: 0, required: [
     { key: "student_code", label: "學號" }, { key: "academic_year", label: "學年" },
     { key: "group_name", label: "班別/分組名稱" }, { key: "group_type", label: "分組類型" },
   ], optional: [{ key: "class_no", label: "班號" }], view_url: "/classes" },
-  { id: "scores", step: 3, zh: "測考成績與大分紙", en: "Assessment Scores", badge: "支援 WebSAMS 大分紙矩陣", count: 0, required: [
+  { id: "scores", step: 1, zh: "測考成績與大分紙", en: "Assessment Scores", badge: "優先匯入 · 自動建學生與班別", count: 0, required: [
     { key: "student_code", label: "學號" },
   ], optional: [
     { key: "class_name", label: "班別" }, { key: "name_en", label: "英文姓名" }, { key: "name_zh", label: "中文姓名" },
     { key: "score_matrix", label: "科目/分卷分數欄（大分紙）" },
   ], broadsheet: true, notes: ["支援單科清單與 WebSAMS 大分紙矩陣", "底部統計列自動略過"], view_url: "/scores" },
-  { id: "activities", step: 4, zh: "活動、比賽與證書", en: "Activities & Awards", badge: "eClass 活動參與 · 批次隔離回滾", count: 0, required: [
+  { id: "activities", step: 3, zh: "活動、比賽與證書", en: "Activities & Awards", badge: "eClass 活動參與 · 批次隔離回滾", count: 0, required: [
     { key: "student_code", label: "學號 / UserLogin" }, { key: "activity_name", label: "活動/比賽名稱" },
   ], optional: [
     { key: "activity_date", label: "日期（選填）" }, { key: "role", label: "參與角色" },
     { key: "achievement", label: "成就" }, { key: "belong_tag", label: "歸屬標籤" },
   ], notes: ["支援 eClass activity_participant_list CSV", "與 2025/26 示範資料以 Batch ID 區隔，可一鍵回滾"], view_url: "/activities" },
-  { id: "clubs", step: 5, zh: "學會與崗位名冊", en: "Clubs & Roles", badge: "eClass 學會名冊 · 留空占位後補", count: 0, required: [
+  { id: "clubs", step: 2, zh: "學會與崗位名冊", en: "Clubs & Roles", badge: "eClass 學會名冊 · 留空占位後補", count: 0, required: [
     { key: "student_code", label: "學號 / UserLogin" },
   ], optional: [{ key: "club_name", label: "學會名稱" }, { key: "role", label: "擔任崗位" }], notes: ["支援 eClass club_member_list.csv", "缺漏學生以空白姓名占位"], view_url: "/clubs" },
   { id: "projects", step: 6, zh: "跨學科分組專題", en: "PBL Projects", badge: "專題組別與組長錨定", count: 0, required: [
@@ -295,7 +296,7 @@ export const Screen_DataImport: React.FC<Props> = ({
     if (modulesProp?.length) setModules(modulesProp);
     else {
       fetch("/admin/data-import/modules", { credentials: "same-origin" })
-        .then(r => r.json())
+        .then((r) => parseJsonResponse(r))
         .then(j => { if (j?.ok && Array.isArray(j.modules)) setModules(j.modules); })
         .catch(() => { /* keep fallback */ });
     }
@@ -311,7 +312,7 @@ export const Screen_DataImport: React.FC<Props> = ({
           headers: { Accept: "application/json" },
         });
         if (res.status === 403) return;
-        const json = await res.json();
+        const json = await parseJsonResponse(res);
         if (!cancelled && json) setResetPreview(json);
       } catch {
         /* ignore — hide button when preview unavailable */
@@ -337,7 +338,7 @@ export const Screen_DataImport: React.FC<Props> = ({
           clear_cert_templates: clearCertTemplates,
         }),
       });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (!json?.ok) {
         setError(json?.message || "重置失敗");
         return;
@@ -350,16 +351,16 @@ export const Screen_DataImport: React.FC<Props> = ({
       // Refresh module counts + preview KPIs
       try {
         const mres = await fetch("/admin/data-import/modules", { credentials: "same-origin" });
-        const mj = await mres.json();
+        const mj = await parseJsonResponse(mres);
         if (mj?.ok && Array.isArray(mj.modules)) setModules(mj.modules);
       } catch { /* ignore */ }
       try {
         const pres = await fetch(systemResetPreviewUrl, { credentials: "include", headers: { Accept: "application/json" } });
-        const pj = await pres.json();
+        const pj = await parseJsonResponse(pres);
         if (pj) setResetPreview(pj);
       } catch { /* ignore */ }
-    } catch {
-      setError("重置請求失敗");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "重置請求失敗");
     } finally {
       setResetBusy(false);
     }
@@ -416,7 +417,7 @@ export const Screen_DataImport: React.FC<Props> = ({
       fd.append("module", activeModule);
       fd.append("file", f);
       const res = await fetch(parseUrl, { method: "POST", credentials: "same-origin", body: fd });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (!json?.ok) {
         setError(json?.message || "解析失敗");
         return;
@@ -430,8 +431,8 @@ export const Screen_DataImport: React.FC<Props> = ({
       setRowCount(json.row_count || 0);
       setSkippedSummary(json.skipped_summary || 0);
       setIsBroadsheet(!!json.is_broadsheet);
-    } catch {
-      setError("網路錯誤，無法解析檔案");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "網路錯誤，無法解析檔案");
     } finally {
       setParsing(false);
     }
@@ -482,7 +483,7 @@ export const Screen_DataImport: React.FC<Props> = ({
           mapping: mapping.map(m => ({ csvHeader: m.csvHeader, targetField: m.targetField })),
         }),
       });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (!json?.ok) {
         setError(json?.message || "校驗失敗");
         return;
@@ -492,8 +493,8 @@ export const Screen_DataImport: React.FC<Props> = ({
       setMaskedPreview(json.masked_preview || []);
       setIsBroadsheet(!!json.is_broadsheet);
       setStep(2);
-    } catch {
-      setError("校驗請求失敗");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "校驗請求失敗");
     } finally {
       setValidating(false);
     }
@@ -509,7 +510,7 @@ export const Screen_DataImport: React.FC<Props> = ({
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({ module: activeModule }),
       });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (!json?.ok) {
         setError(json?.message || "寫入失敗");
         return;
@@ -524,11 +525,11 @@ export const Screen_DataImport: React.FC<Props> = ({
       setStep(3);
       // refresh counts
       fetch("/admin/data-import/modules", { credentials: "same-origin" })
-        .then(r => r.json())
+        .then((r) => parseJsonResponse(r))
         .then(j => { if (j?.ok && Array.isArray(j.modules)) setModules(j.modules); })
         .catch(() => undefined);
-    } catch {
-      setError("寫入請求失敗");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "寫入請求失敗");
     } finally {
       setExecuting(false);
     }
@@ -548,7 +549,7 @@ export const Screen_DataImport: React.FC<Props> = ({
               <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 7px", borderRadius: R.full, background: C.accentPale, color: C.accent }}>1.F.1</span>
             </div>
             <p style={{ margin: "4px 0 0", fontSize: 12, color: C.textMuted }}>
-              WebSAMS / eClass / Excel → 六大模組三步驟匯入 · 建議依 Step 1→6 順序
+              WebSAMS / eClass / Excel → 六大模組三步驟匯入 · 建議依 Step 1→6 順序（先建真實學號庫，再配新學年點名紙）
             </p>
           </div>
           {showFactoryReset && (
@@ -565,6 +566,23 @@ export const Screen_DataImport: React.FC<Props> = ({
               🧹 重置至啟始狀態
             </button>
           )}
+        </div>
+
+        {/* Recommended Optimal Import Order Banner */}
+        <div style={{
+          marginBottom: 14, padding: "12px 16px", borderRadius: R.lg,
+          background: "linear-gradient(135deg, #EFF6FF 0%, #F0FDF4 100%)",
+          border: "1px solid #BFDBFE", fontFamily: F,
+        }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 800, color: "#1E40AF", marginBottom: 6 }}>
+            <Sparkles size={14} /> 建議最佳匯入順序（避免重複學生與學號錯配）
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 8, fontSize: 11.5, color: "#1E3A8A", lineHeight: 1.5 }}>
+            <div><strong>Step 1 · 測考成績（大分紙）</strong>：先匯入歷年成績 CSV，系統自動建立齊真實學號、姓名、性別、班別與成績。</div>
+            <div><strong>Step 2–3 · 學會與活動紀錄</strong>：沿用真實學號匯入學會名冊、活動參與及獎懲紀錄。</div>
+            <div><strong>Step 4 · 學生檔案（新學年點名紙）</strong>：開新學年升班分班；系統自動按姓名配對舊生真實學號，僅為中一新生派發新學號。</div>
+            <div><strong>Step 5–6 · 教學分組與專題</strong>：匯入中四至中六中英數分層組、選修科名單及 PBL 分組。</div>
+          </div>
         </div>
 
         {resetToast && (

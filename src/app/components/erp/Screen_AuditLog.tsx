@@ -2,6 +2,7 @@
 // 1.F.0.8 System Audit Log & Compliance — PDPO Clause 6.3.2
 // Live data via /admin/audit-logs/data · 7-year retention
 // ─────────────────────────────────────────────────────────────────────────────
+import { parseJsonResponse } from "./safeJson";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   RefreshCw, Download, Filter, ChevronLeft, ChevronRight, ChevronRight as ExpandIcon,
@@ -175,7 +176,7 @@ export const Screen_AuditLog: React.FC<AuditLogProps> = ({
       if (applied.status && applied.status !== "All") q.set("status", applied.status);
       if (applied.user) q.set("user", applied.user);
       const res = await fetch(`${logsUrl}?${q}`, { credentials: "same-origin" });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (!json?.ok) {
         setErr(json?.message || "無法載入審計日誌");
         return;
@@ -225,7 +226,7 @@ export const Screen_AuditLog: React.FC<AuditLogProps> = ({
         headers: { Accept: "application/json", "Content-Type": "application/json" },
         body: "{}",
       });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (!json?.ok) {
         setErr(json?.message || "Sync failed");
         return;

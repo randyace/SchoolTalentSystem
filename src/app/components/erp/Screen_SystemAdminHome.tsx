@@ -5,7 +5,7 @@
 import React, { useState } from "react";
 import {
   Database, Sparkles, Network, BookOpen, Trophy, Sliders, Code2, Cpu,
-  ShieldCheck, Tag, Settings, ChevronRight, CheckCircle2, Clock,
+  ShieldCheck, Tag, Settings, ChevronRight, CheckCircle2, Clock, Building2,
   Zap, Lock,
 } from "lucide-react";
 import { ERP } from "./erpTokens";
@@ -78,6 +78,24 @@ const CATEGORIES: AdminCategory[] = [
         description: "自訂行為紀錄類別及出席狀態標籤",
         icon: <Sliders size={22} />,
         accentColor: "#7C3AED",
+        status: "stable",
+      },
+      {
+        id: "activity-categories",
+        zhLabel: "學生活動類別管理",
+        enLabel: "Activity Categories",
+        description: "管理學生活動多選類別標籤、排序、啟用狀態及關聯活動數",
+        icon: <Tag size={22} />,
+        accentColor: "#2563EB",
+        status: "stable",
+      },
+      {
+        id: "departments",
+        zhLabel: "負責科組／部門管理",
+        enLabel: "Departments & Committees",
+        description: "管理全校學科部門、行政功能組別、代碼與負責人",
+        icon: <Building2 size={22} />,
+        accentColor: "#0F766E",
         status: "stable",
       },
     ],

@@ -94,8 +94,8 @@ const selectStyle: React.CSSProperties = {
 
 export const Screen_DynamicGroupList: React.FC<Props> = ({
   groups = [],
-  academicYears = ["2025/26", "2024/25", "2023/24"],
-  academicYear = "2025/26",
+  academicYears = ["2026/27", "2025/26", "2024/25", "2023/24"],
+  academicYear = "2026/27",
   forms = [],
   subjectAreas = [],
   filterForm = "全部",

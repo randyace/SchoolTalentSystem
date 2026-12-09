@@ -3,8 +3,9 @@
 // Teacher-facing camera scanner with context picker (activity stages / club).
 // Uses html5-qrcode via CDN (no npm dep).
 // ─────────────────────────────────────────────────────────────────────────────
+import { parseJsonResponse, parseJsonOrFallback } from "./safeJson";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { QrCode, X, CheckCircle2, AlertTriangle, Camera, RotateCcw } from "lucide-react";
+import { QrCode, X, CheckCircle2, AlertTriangle, Camera, RotateCcw, Keyboard, ChevronDown } from "lucide-react";
 import { ERP } from "./erpTokens";
 
 const F = ERP.font.family;
@@ -41,9 +42,16 @@ type Html5QrcodeLike = {
   clear?: () => void;
 };
 
+type CameraDevice = { id: string; label: string };
+
+type Html5QrcodeStatic = {
+  new (elementId: string): Html5QrcodeLike;
+  getCameras?: () => Promise<CameraDevice[]>;
+};
+
 declare global {
   interface Window {
-    Html5Qrcode?: new (elementId: string) => Html5QrcodeLike;
+    Html5Qrcode?: Html5QrcodeStatic;
   }
 }
 
@@ -126,6 +134,9 @@ export const AttendanceScanner: React.FC<AttendanceScannerProps> = ({
   const [status, setStatus] = useState<ScanStatus>({ kind: "idle", text: "準備掃描…" });
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [cameras, setCameras] = useState<CameraDevice[]>([]);
+  const [selectedCameraId, setSelectedCameraId] = useState<string>("");
+  const [manualInput, setManualInput] = useState("");
   const [awaitingNext, setAwaitingNext] = useState(false);
 
   const scannedSet = useRef<Set<string>>(new Set());
@@ -193,7 +204,7 @@ export const AttendanceScanner: React.FC<AttendanceScannerProps> = ({
       headers: { Accept: "application/json" },
       signal: ctrl.signal,
     })
-      .then((r) => r.json())
+      .then((r) => parseJsonResponse(r))
       .then((json) => {
         const list = Array.isArray(json?.schedules) ? (json.schedules as ScheduleOpt[]) : [];
         setSchedules(list);
@@ -280,7 +291,7 @@ export const AttendanceScanner: React.FC<AttendanceScannerProps> = ({
           schedule_id: scheduleId,
         }),
       });
-      const json = await res.json().catch(() => ({}));
+      const json = await parseJsonOrFallback(res, {});
       return { res, json };
     },
     [scanUrl, entityType, entityId, scheduleId]
@@ -381,53 +392,106 @@ export const AttendanceScanner: React.FC<AttendanceScannerProps> = ({
     [pauseScanner, resumeScanner, postScan, scanCount]
   );
 
-  // Start camera when entering scanner step
+  // Start camera when entering scanner step (with desktop webcam enumeration + environment/user fallback)
   useEffect(() => {
     if (!open || step !== "scanner") return;
     let cancelled = false;
+
+    // Always seed session counter immediately even if desktop has no webcam
+    (async () => {
+      try {
+        const q = new URLSearchParams({
+          entity_type: entityType,
+          entity_id: String(entityId),
+          schedule_id: String(scheduleId),
+        });
+        const r = await fetch(`${sessionCountUrl}?${q}`, {
+          credentials: "same-origin",
+          headers: { Accept: "application/json" },
+        });
+        const j = await parseJsonResponse(r);
+        if (!cancelled && typeof j?.scan_count === "number") {
+          setScanCount(j.scan_count);
+        }
+      } catch {
+        /* ignore */
+      }
+    })();
 
     (async () => {
       try {
         await loadHtml5Qrcode();
         if (cancelled || !window.Html5Qrcode) return;
         await stopCamera();
+        setCameraError(null);
+
+        let devList: CameraDevice[] = [];
+        if (typeof window.Html5Qrcode.getCameras === "function") {
+          try {
+            devList = (await window.Html5Qrcode.getCameras()) || [];
+          } catch {
+            devList = [];
+          }
+        }
+        if (!cancelled && devList.length > 0) {
+          setCameras(devList);
+        }
+
         const scanner = new window.Html5Qrcode(readerId.current);
         scannerRef.current = scanner;
-        await scanner.start(
-          { facingMode: "environment" },
-          { fps: 8, qrbox: { width: 250, height: 250 }, aspectRatio: 1 },
-          (decoded) => {
-            void onDecoded(decoded);
-          },
-          () => undefined
-        );
+
+        // Build ordered camera strategies: explicit selected device -> back/environment camera -> first device -> facingMode:user
+        const candidates: Array<string | { facingMode: string }> = [];
+        if (selectedCameraId) {
+          candidates.push(selectedCameraId);
+        }
+        if (devList.length > 0) {
+          const backCam = devList.find(d => /back|rear|environment|後/i.test(d.label || ""));
+          if (backCam && backCam.id !== selectedCameraId) candidates.push(backCam.id);
+          devList.forEach(d => {
+            if (!candidates.includes(d.id)) candidates.push(d.id);
+          });
+        }
+        candidates.push({ facingMode: "environment" });
+        candidates.push({ facingMode: "user" });
+
+        let started = false;
+        let lastErr: unknown = null;
+        for (const target of candidates) {
+          if (cancelled) break;
+          try {
+            await scanner.start(
+              target,
+              { fps: 10, qrbox: { width: 240, height: 240 }, aspectRatio: 1.3333 },
+              (decoded) => {
+                void onDecoded(decoded);
+              },
+              () => undefined
+            );
+            started = true;
+            if (!selectedCameraId && typeof target === "string") {
+              setSelectedCameraId(target);
+            }
+            break;
+          } catch (err) {
+            lastErr = err;
+          }
+        }
+
         if (cancelled) {
           await scanner.stop().catch(() => undefined);
           return;
         }
-        setCameraReady(true);
-        setStatus({ kind: "scanning", text: "掃描中…" });
-
-        // Seed counter from server
-        try {
-          const q = new URLSearchParams({
-            entity_type: entityType,
-            entity_id: String(entityId),
-            schedule_id: String(scheduleId),
-          });
-          const r = await fetch(`${sessionCountUrl}?${q}`, {
-            credentials: "same-origin",
-            headers: { Accept: "application/json" },
-          });
-          const j = await r.json();
-          if (typeof j?.scan_count === "number") setScanCount(j.scan_count);
-        } catch {
-          /* ignore */
+        if (!started) {
+          throw (lastErr instanceof Error ? lastErr : new Error("偵測不到可用視像鏡頭"));
         }
+        setCameraReady(true);
+        setStatus({ kind: "scanning", text: "鏡頭已就緒，請對準學生 QR Code 或於下方輸入學號…" });
       } catch (e) {
         if (!cancelled) {
-          setCameraError(e instanceof Error ? e.message : "無法開啟相機");
-          setStatus({ kind: "error", text: "無法開啟相機，請允許權限後重試" });
+          const errText = e instanceof Error ? e.message : "無法開啟相機";
+          setCameraError(`未能啟動視像鏡頭（${errText}）。若使用桌面電腦無鏡頭，可直接使用下方「手動輸入學號／掃描槍」簽到。`);
+          setStatus({ kind: "idle", text: "請使用下方學號輸入框或外接掃描槍簽到" });
         }
       }
     })();
@@ -436,9 +500,8 @@ export const AttendanceScanner: React.FC<AttendanceScannerProps> = ({
       cancelled = true;
       void stopCamera();
     };
-    // onDecoded intentionally omitted — uses refs for continuous; remount on step/schedule change
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, step, scheduleId, entityType, entityId, sessionCountUrl, stopCamera]);
+  }, [open, step, scheduleId, selectedCameraId, entityType, entityId, sessionCountUrl, stopCamera]);
 
   if (!open) return null;
 
@@ -721,6 +784,27 @@ export const AttendanceScanner: React.FC<AttendanceScannerProps> = ({
                 </div>
               </div>
 
+              {cameras.length > 1 && (
+                <div style={{ position: "relative", marginBottom: 10 }}>
+                  <select
+                    value={selectedCameraId}
+                    onChange={(e) => setSelectedCameraId(e.target.value)}
+                    style={{
+                      width: "100%", padding: "8px 30px 8px 10px", borderRadius: 10,
+                      border: `1px solid ${ERP.colors.border}`, background: ERP.colors.surface,
+                      fontSize: 12, fontWeight: 600, fontFamily: F, appearance: "none",
+                    }}
+                  >
+                    {cameras.map((cam, idx) => (
+                      <option key={cam.id} value={cam.id}>
+                        📷 切換鏡頭：{cam.label || `鏡頭 #${idx + 1}`}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown size={14} color={ERP.colors.textMuted} style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }} />
+                </div>
+              )}
+
               {/* Camera */}
               <div
                 id={readerId.current}
@@ -731,25 +815,84 @@ export const AttendanceScanner: React.FC<AttendanceScannerProps> = ({
                   borderRadius: 12,
                   overflow: "hidden",
                   background: "#0f172a",
-                  minHeight: 240,
+                  minHeight: cameraError ? 80 : 240,
+                  display: cameraError ? "none" : "block",
                 }}
               />
 
               {cameraError && (
                 <div
                   style={{
-                    marginTop: 10,
-                    padding: "10px 12px",
+                    marginTop: 4,
+                    padding: "12px 14px",
                     borderRadius: 10,
-                    background: "#FEF2F2",
-                    color: "#991B1B",
+                    background: "#FFFBEB",
+                    border: "1px solid #FDE68A",
+                    color: "#92400E",
                     fontSize: 12,
                     fontWeight: 600,
+                    lineHeight: 1.5,
                   }}
                 >
                   {cameraError}
                 </div>
               )}
+
+              {/* Always-available Manual / USB Barcode Scanner Check-in Box (solves desktop no-camera workflow) */}
+              <div
+                style={{
+                  marginTop: 12,
+                  padding: "10px 12px",
+                  borderRadius: 12,
+                  border: `1px solid ${ERP.colors.border}`,
+                  background: "#F8FAFC",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6, fontSize: 11, fontWeight: 700, color: ERP.colors.textSecondary }}>
+                  <Keyboard size={13} color={ERP.colors.accent} />
+                  <span>手動輸入學號／班號或使用外接 USB 掃描槍（按 Enter 即時簽到）</span>
+                </div>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <input
+                    type="text"
+                    value={manualInput}
+                    onChange={(e) => setManualInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        const val = manualInput.trim();
+                        if (val) {
+                          setManualInput("");
+                          void onDecoded(val);
+                        }
+                      }
+                    }}
+                    placeholder="輸入如 s211509、211509 或 6A04…"
+                    style={{
+                      flex: 1, padding: "8px 10px", borderRadius: 8,
+                      border: `1px solid ${ERP.colors.border}`, background: "#fff",
+                      fontSize: 13, fontFamily: ERP.font.mono, outline: "none",
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const val = manualInput.trim();
+                      if (val) {
+                        setManualInput("");
+                        void onDecoded(val);
+                      }
+                    }}
+                    style={{
+                      padding: "8px 14px", borderRadius: 8, border: "none",
+                      background: ERP.colors.accent, color: "#fff",
+                      fontSize: 12, fontWeight: 700, fontFamily: F, cursor: "pointer", whiteSpace: "nowrap",
+                    }}
+                  >
+                    確認簽到
+                  </button>
+                </div>
+              </div>
 
               {/* Status */}
               <div

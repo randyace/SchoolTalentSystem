@@ -3,6 +3,7 @@
 // UI Pattern: Kanban Board + PBL Create Modal
 // Mod M6a: AI 鷹架指令 (AI Scaffold Prompt) — prominent textarea
 // ─────────────────────────────────────────────────────────────────────────────
+import { parseJsonOrFallback } from "./safeJson";
 import React, { useState, useEffect, useRef } from "react";
 import { ERP } from "./erpTokens";
 import {
@@ -417,7 +418,7 @@ export const Screen_GroupProjects: React.FC<Props> = ({
           acorn_dims: fAcornTags,
         }),
       });
-      const data = await res.json().catch(() => ({}));
+      const data = await parseJsonOrFallback(res, {});
       if (!res.ok || !data?.ok || !data?.prompt) {
         throw new Error(data?.message || "GB10 產生失敗");
       }
@@ -534,7 +535,7 @@ export const Screen_GroupProjects: React.FC<Props> = ({
   );
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden", background: ERP.colors.pageBg, fontFamily: F }}>
+    <div style={{ display: "flex", flexDirection: "column", height: "auto", overflow: "visible", background: ERP.colors.pageBg, fontFamily: F }}>
 
       {/* ── Top Bar ──────────────────────────────────────────────────────── */}
       <div style={{ padding: "16px 24px 14px", flexShrink: 0, borderBottom: `1px solid ${ERP.colors.border}`, background: ERP.colors.surface, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>

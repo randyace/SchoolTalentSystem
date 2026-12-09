@@ -101,7 +101,7 @@ const StaffListPage: React.FC<{
   };
 
   return (
-    <div style={{ display: "flex", height: "100%", overflow: "hidden", background: ERP.colors.pageBg, fontFamily: F, flexDirection: "column" }}>
+    <div style={{ display: "flex", height: "auto", overflow: "visible", background: ERP.colors.pageBg, fontFamily: F, flexDirection: "column" }}>
       <div style={{ padding: "20px 24px 14px", flexShrink: 0, borderBottom: `1px solid ${ERP.colors.border}`, background: ERP.colors.surface }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
           <div>

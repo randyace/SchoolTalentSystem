@@ -4,6 +4,7 @@
 // Many-to-many: one student can join multiple clubs.
 // UX Guardrails: Friction · State Sync · Foolproofing · Routing & Immersion
 // ─────────────────────────────────────────────────────────────────────────────
+import { parseJsonResponse } from "./safeJson";
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { ERP } from "./erpTokens";
 import {
@@ -188,7 +189,7 @@ async function postForm(url: string, data: Record<string, string>): Promise<{ ok
   const fd = new FormData();
   Object.entries(data).forEach(([k, v]) => fd.append(k, v));
   const res = await fetch(url, { method: "POST", body: fd, headers: { "X-Requested-With": "XMLHttpRequest", Accept: "application/json" } });
-  try { return await res.json(); } catch { return { ok: res.ok }; }
+  try { return await parseJsonResponse(res); } catch { return { ok: res.ok }; }
 }
 
 const STATUS_OPTIONS: { status: ClubMember["status"]; zhLabel: string; color: string; bg: string; bd: string }[] = [
@@ -1469,7 +1470,7 @@ export const Screen_ClubManagement: React.FC<{
   ];
 
   return (
-    <div style={{ height: isMobile ? "auto" : "100%", minHeight: isMobile ? "100%" : undefined, overflowY: isMobile ? "visible" : "auto", background: ERP.colors.pageBg, fontFamily: F, padding: isMobile ? 16 : 28, boxSizing: "border-box" as const, display: "flex", flexDirection: "column", gap: 20 }}>
+    <div style={{ minHeight: "100%", background: ERP.colors.pageBg, fontFamily: F, padding: isMobile ? 16 : 28, boxSizing: "border-box" as const, display: "flex", flexDirection: "column", gap: 20 }}>
 
       {toastMsg && (
         <div style={{ position:"fixed", bottom:28, left:"50%", transform:"translateX(-50%)", zIndex:9999, pointerEvents:"none" }}>

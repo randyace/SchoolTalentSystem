@@ -3,6 +3,7 @@
 // 證書批量建立 / 生成 — Canva-style Bulk Certificate Generator
 // ERP Module 1.D.4B  ·  Achievements & Certs
 // ─────────────────────────────────────────────────────────────────────────────
+import { parseJsonResponse, parseJsonOrFallback } from "./safeJson";
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { ERP } from "./erpTokens";
 import {
@@ -1194,7 +1195,7 @@ export const Screen_BulkGroupAward: React.FC<ScreenBulkGroupAwardProps> = ({
           fields: buildPdfFields(),
         }),
       });
-      const json = await res.json().catch(() => ({}));
+      const json = await parseJsonOrFallback(res, {});
       if (!res.ok || !json?.ok) {
         throw new Error(json?.message || `儲存失敗 (${res.status})`);
       }
@@ -1272,7 +1273,7 @@ export const Screen_BulkGroupAward: React.FC<ScreenBulkGroupAwardProps> = ({
           "X-Requested-With": "XMLHttpRequest",
         },
       });
-      const json = await res.json().catch(() => ({}));
+      const json = await parseJsonOrFallback(res, {});
       if (!res.ok || !json?.ok) {
         window.alert(json?.message || "刪除失敗");
         return;
@@ -1351,7 +1352,7 @@ export const Screen_BulkGroupAward: React.FC<ScreenBulkGroupAwardProps> = ({
         },
         body: JSON.stringify({ display_label: label.trim() }),
       });
-      const json = await res.json().catch(() => ({}));
+      const json = await parseJsonOrFallback(res, {});
       if (!res.ok || !json?.ok || !json?.field) {
         window.alert(json?.message || "新增欄位失敗");
         return;
@@ -1504,7 +1505,7 @@ export const Screen_BulkGroupAward: React.FC<ScreenBulkGroupAwardProps> = ({
     fetch(`${studentsUrlBase.replace(/\/$/, "")}/${activityId}`, {
       headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
     })
-      .then(r => r.json())
+      .then((r) => parseJsonResponse(r))
       .then((data) => {
         if (cancelled) return;
         const rows: CertStudentRow[] = Array.isArray(data?.students)
@@ -1627,7 +1628,7 @@ export const Screen_BulkGroupAward: React.FC<ScreenBulkGroupAwardProps> = ({
       if (!res.ok || !ctype.includes("pdf")) {
         let msg = `生成失敗 (${res.status})`;
         try {
-          const err = await res.json();
+          const err = await parseJsonResponse(res);
           if (err?.message) msg = String(err.message);
         } catch { /* ignore */ }
         throw new Error(msg);
@@ -1702,7 +1703,7 @@ export const Screen_BulkGroupAward: React.FC<ScreenBulkGroupAwardProps> = ({
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: isMobile ? "auto" : "100%", minHeight: isMobile ? "100%" : undefined, background: T.bg, fontFamily: F, overflow: isMobile ? "visible" : "hidden" }}>
+    <div style={{ display: "flex", flexDirection: "column", height: "auto", minHeight: isMobile ? "100%" : undefined, background: T.bg, fontFamily: F, overflow: "visible" }}>
 
       {/* ════════════════════════════════════════════════════════════════════
           HEADER
@@ -1921,7 +1922,7 @@ export const Screen_BulkGroupAward: React.FC<ScreenBulkGroupAwardProps> = ({
       <div style={{
         flex: 1, display: "grid",
         gridTemplateColumns: isMobile ? "1fr" : "200px 1fr 268px",
-        overflow: isMobile ? "visible" : "hidden",
+        overflow: "visible",
         minHeight: 0,
       }}>
 
@@ -2304,7 +2305,7 @@ export const Screen_BulkGroupAward: React.FC<ScreenBulkGroupAwardProps> = ({
         </div>
 
         {/* ── CENTER: Canvas Editor ──────────────────────────────────────────── */}
-        <div style={{ display: "flex", flexDirection: "column", background: "#F1F5F9", overflow: isMobile ? "visible" : "hidden", minHeight: isMobile ? 400 : undefined }}>
+        <div style={{ display: "flex", flexDirection: "column", background: "#F1F5F9", overflow: "visible", minHeight: isMobile ? 400 : undefined }}>
 
           {/* Canvas toolbar */}
           <div style={{ background: T.surface, borderBottom: `1px solid ${T.border}`, padding: "8px 16px", display: "flex", alignItems: "center", gap: 8, flexShrink: 0, flexWrap: "wrap" }}>

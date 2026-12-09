@@ -1,5 +1,5 @@
 // 4-Step eClass 大分紙 Import Wizard + Footer Verification
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   UploadCloud, CheckCircle2, AlertTriangle,
   Download, RefreshCw, History, Shield, Zap,
@@ -84,8 +84,10 @@ export const BroadsheetWizard: React.FC<BroadsheetWizardProps> = ({
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [year, setYear] = useState(academicYear || "2023/24");
-  const [form, setForm] = useState("F1");
+  const [form, setForm] = useState("");
+  const [selectedForms, setSelectedForms] = useState<string[]>([]);
   const [term, setTerm] = useState("Annual");
+  const [userChangedTerm, setUserChangedTerm] = useState(false);
   const [batchLabel, setBatchLabel] = useState("");
   const [termNote, setTermNote] = useState<string | null>(null);
   const [autoCreate, setAutoCreate] = useState(true);
@@ -97,6 +99,16 @@ export const BroadsheetWizard: React.FC<BroadsheetWizardProps> = ({
   const [result, setResult] = useState<BatchDetail | null>(null);
   const [batches, setBatches] = useState<Array<Record<string, unknown>>>([]);
   const [showHistory, setShowHistory] = useState(false);
+
+  const detectFormFromFilename = useCallback((name: string): string => {
+    const m = name.match(/(?:^|[^A-Za-z0-9])([FS][1-6])(?![0-9])/i);
+    return m ? `F${m[1].slice(-1)}` : "";
+  }, []);
+
+  const detectYearFromFilename = useCallback((name: string): string => {
+    const m = name.match(/(20\d{2})[\-_–](?:20)?(\d{2})/);
+    return m ? `${m[1]}/${m[2]}` : "";
+  }, []);
 
   useEffect(() => {
     if (academicYear && academicYear !== year) setYear(academicYear);
@@ -112,40 +124,73 @@ export const BroadsheetWizard: React.FC<BroadsheetWizardProps> = ({
     setSubjects((json.subjects as Array<{ code: string; name_zh_hk: string }>) || []);
     setPreviewStats((json.stats_preview as Record<string, number>) || null);
     setFooterCaptured(!!json.footer_captured);
-    const ctx = json.context as Record<string, string> | undefined;
+    const ctx = json.context as Record<string, any> | undefined;
     if (ctx) {
-      if (ctx.academic_year) setYearBoth(ctx.academic_year);
-      setForm(ctx.form || "F1");
-      setTerm(ctx.term || "Annual");
-      setTermNote(ctx.term_note || null);
+      if (ctx.academic_year) setYearBoth(String(ctx.academic_year));
+      if (ctx.form) {
+        const f = String(ctx.form);
+        setForm(f);
+        setSelectedForms((prev) => (prev.includes(f) ? prev : [...prev, f].sort()));
+      }
+      if (ctx.term && (!userChangedTerm || ctx.term_explicit)) {
+        setTerm(String(ctx.term));
+      }
+      setTermNote(ctx.term_note ? String(ctx.term_note) : null);
     }
     if (json.suggest_auto_create_students) setAutoCreate(true);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [userChangedTerm]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const lastAnalyzedRef = useRef<{
+    filename?: string;
+    academic_year?: string;
+    form?: string;
+    term?: string;
+    term_explicit?: boolean;
+    columns?: Column[];
+  } | null>(null);
 
   const analyzeFile = useCallback(async (f: File) => {
     const fd = new FormData();
     fd.append("file", f);
     const res = await fetch(analyzeUrl, { method: "POST", credentials: "include", body: fd });
-    return parseFetchJson(res);
-  }, [analyzeUrl]);
+    const json = await parseFetchJson(res);
+    if (json?.ok) {
+      const ctx = (json.context || {}) as Record<string, any>;
+      const detectedForm = String(ctx.form || detectFormFromFilename(f.name) || "");
+      const detectedYear = String(ctx.academic_year || detectYearFromFilename(f.name) || "");
+      lastAnalyzedRef.current = {
+        filename: f.name,
+        academic_year: detectedYear || undefined,
+        form: detectedForm || undefined,
+        term: ctx.term ? String(ctx.term) : undefined,
+        term_explicit: Boolean(ctx.term_explicit),
+        columns: ((json.columns as Column[]) || []).map((c) => ({ ...c, role: (c.role as ColRole) || "subject_total" })),
+      };
+    }
+    return json;
+  }, [analyzeUrl, detectFormFromFilename, detectYearFromFilename]);
 
   const executeImport = useCallback(async () => {
+    const snap = lastAnalyzedRef.current;
+    const effectiveForm = snap?.form || form || selectedForms[0] || "F1";
+    const effectiveYear = snap?.academic_year || year;
+    const effectiveTerm = (userChangedTerm && !snap?.term_explicit) ? term : (snap?.term || term);
     const res = await fetch(executeUrl, {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({
-        academic_year: year,
-        form,
-        term,
+        academic_year: effectiveYear,
+        form: effectiveForm,
+        term: effectiveTerm,
         batch_label: batchLabel,
         auto_create_students: autoCreate,
         overwrite,
-        columns,
+        columns: snap?.columns && snap.columns.length ? snap.columns : columns,
       }),
     });
     return parseFetchJson(res);
-  }, [executeUrl, year, form, term, batchLabel, autoCreate, overwrite, columns]);
+  }, [executeUrl, year, form, selectedForms, term, userChangedTerm, batchLabel, autoCreate, overwrite, columns]);
 
   const batch = useImportBatchQueue({
     module: MODULE,
@@ -385,6 +430,20 @@ export const BroadsheetWizard: React.FC<BroadsheetWizardProps> = ({
               setError(null);
               setStep(1);
               batch.enqueueFiles(picked);
+              const detectedForms = Array.from(new Set([
+                ...batch.queue.map((q) => detectFormFromFilename(q.file.name)),
+                ...picked.map((f) => detectFormFromFilename(f.name)),
+              ].filter(Boolean))).sort();
+              if (detectedForms.length > 0) {
+                setSelectedForms(detectedForms);
+                setForm(detectedForms[0]);
+              }
+              const detectedYears = Array.from(new Set(
+                picked.map((f) => detectYearFromFilename(f.name)).filter(Boolean)
+              ));
+              if (detectedYears.length === 1) {
+                setYearBoth(detectedYears[0]);
+              }
             }}
           />
           <ImportBatchQueuePanel
@@ -392,7 +451,15 @@ export const BroadsheetWizard: React.FC<BroadsheetWizardProps> = ({
             busy={busy}
             progressLabel={batch.progressLabel}
             progressPct={batch.progressPct}
-            onRemove={(id) => batch.setQueue((prev) => prev.filter((q) => q.id !== id))}
+            onRemove={(id) => {
+              batch.setQueue((prev) => {
+                const next = prev.filter((q) => q.id !== id);
+                const forms = Array.from(new Set(next.map((q) => detectFormFromFilename(q.file.name)).filter(Boolean))).sort();
+                setSelectedForms(forms);
+                setForm(forms[0] || "");
+                return next;
+              });
+            }}
             onPreviewAll={batch.queue.length > 0 ? () => void batch.previewAll() : undefined}
             onImportAll={batch.queue.length > 0 ? () => void onExecute() : undefined}
             onRetry={(id) => void batch.importSequential([id]).then((last) => {
@@ -409,18 +476,80 @@ export const BroadsheetWizard: React.FC<BroadsheetWizardProps> = ({
               </select>
               <div style={{ fontSize: 10, color: "#15803D", marginTop: 4 }}>🔒 歷史學年將與 2025/26 現行資料完全隔離</div>
             </label>
-            <label style={{ fontSize: 12 }}>
-              <div style={{ fontWeight: 700, marginBottom: 4 }}>年級 Form</div>
-              <select value={form} onChange={(e) => setForm(e.target.value)} style={{ width: "100%", padding: 8, borderRadius: 8, border: `1px solid ${C.border}` }}>
-                {["F1", "F2", "F3", "F4", "F5", "F6"].map((f) => <option key={f}>{f}</option>)}
-              </select>
-            </label>
+            <div style={{ fontSize: 12 }}>
+              <div style={{ fontWeight: 700, marginBottom: 4, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span>年級 Form</span>
+                {selectedForms.length > 1 && (
+                  <span style={{ fontSize: 10.5, color: "#1D4ED8", fontWeight: 700 }}>
+                    已偵測多級（{selectedForms.join(", ")}）· 各檔按自身年級匯入
+                  </span>
+                )}
+              </div>
+              {batch.queue.length <= 1 ? (
+                <select
+                  value={form}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setForm(v);
+                    setSelectedForms(v ? [v] : []);
+                    if (lastAnalyzedRef.current) lastAnalyzedRef.current.form = v || undefined;
+                  }}
+                  style={{ width: "100%", padding: 8, borderRadius: 8, border: `1px solid ${C.border}`, color: form ? C.textPrimary : C.textMuted }}
+                >
+                  <option value="">— 待上傳檔案自動偵測 —</option>
+                  {["F1", "F2", "F3", "F4", "F5", "F6"].map((f) => <option key={f} value={f}>{f}</option>)}
+                </select>
+              ) : (
+                <div style={{
+                  display: "flex", gap: 6, flexWrap: "wrap", padding: "6px 8px",
+                  borderRadius: 8, border: `1px solid ${C.border}`, background: "#F8FAFC",
+                }}>
+                  {["F1", "F2", "F3", "F4", "F5", "F6"].map((f) => {
+                    const checked = selectedForms.includes(f);
+                    return (
+                      <button
+                        key={f}
+                        type="button"
+                        onClick={() => {
+                          setSelectedForms((prev) => {
+                            const next = prev.includes(f) ? prev.filter((x) => x !== f) : [...prev, f].sort();
+                            if (next.length > 0) setForm(next[0]);
+                            return next;
+                          });
+                        }}
+                        style={{
+                          padding: "4px 10px", borderRadius: 999, fontSize: 11.5, fontWeight: 800, cursor: "pointer",
+                          border: `1px solid ${checked ? C.primary : C.border}`,
+                          background: checked ? C.primary : "#fff",
+                          color: checked ? "#fff" : C.textMuted,
+                        }}
+                      >
+                        {checked ? `✓ ${f}` : f}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
             <label style={{ fontSize: 12 }}>
               <div style={{ fontWeight: 700, marginBottom: 4 }}>考期 / 批次</div>
-              <select value={term} onChange={(e) => setTerm(e.target.value)} style={{ width: "100%", padding: 8, borderRadius: 8, border: `1px solid ${C.border}` }}>
-                <option value="T1">上學期 T1</option>
-                <option value="T2">下學期 T2</option>
+              <select
+                value={term}
+                onChange={(e) => {
+                  setTerm(e.target.value);
+                  setUserChangedTerm(true);
+                }}
+                style={{ width: "100%", padding: 8, borderRadius: 8, border: `1px solid ${C.border}` }}
+              >
+                <option value="UT1">上學期統一測驗 UT1</option>
+                <option value="Exam1">上學期考試 Exam1</option>
+                <option value="UT2">下學期統一測驗 UT2</option>
+                <option value="Exam2">下學期考試 Exam2</option>
                 <option value="Annual">全學年總結 Annual</option>
+                <option value="Pre-Mock">中六模擬試前測 Pre-Mock</option>
+                <option value="Mock">中六畢業模擬試 Mock</option>
+                <option value="T1">上學期 T1（舊制）</option>
+                <option value="T2">下學期 T2（舊制）</option>
               </select>
               {termNote && <div style={{ fontSize: 10, color: "#B45309", marginTop: 4 }}>{termNote}</div>}
             </label>

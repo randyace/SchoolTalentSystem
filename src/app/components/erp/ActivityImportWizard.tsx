@@ -510,8 +510,9 @@ export const ActivityImportWizard: React.FC<ActivityImportWizardProps> = ({
                   <label style={{ fontSize: 12, fontWeight: 700 }}>目標學年</label>
                   <select value={year} onChange={(e) => setYearBoth(e.target.value)}
                     style={{ padding: "6px 10px", borderRadius: 6, border: `1px solid ${C.border}`, fontSize: 13 }}>
+                    <option value="2023/24">2023/24</option>
                     <option value="2024/25">2024/25</option>
-                    <option value="2025/26">2025/26（與示範同頁共存）</option>
+                    <option value="2025/26">2025/26</option>
                     <option value="2026/27">2026/27</option>
                   </select>
                   {stats && (

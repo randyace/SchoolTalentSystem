@@ -270,7 +270,7 @@ export const Screen_AssessmentWeights: React.FC<Props> = ({ lang = "zh-HK" }) =>
 
   return (
     <div style={{
-      display: "flex", height: "100%", overflow: "hidden",
+      display: "flex", height: "auto", overflow: "visible",
       background: ERP.colors.pageBg, fontFamily: F,
       flexDirection: isMobile ? "column" : "row",
     }}>

@@ -1,3 +1,4 @@
+import { parseJsonResponse } from "../erp/safeJson";
 import React, { useState, useEffect, useCallback } from "react";
 import { Users, CheckCircle2, Clock, AlertCircle, ChevronRight, Zap, TrendingUp, UserCheck, ShieldAlert, X, RefreshCw, ExternalLink } from "lucide-react";
 import {
@@ -717,7 +718,7 @@ export const Screen01_Dashboard: React.FC<Screen01DashboardProps> = (props) => {
     else setRefreshing(true);
     try {
       const res = await fetch(`${overviewUrl}?period=${apiPeriod}`, { credentials: "same-origin" });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (json?.ok && json.data) applyPayload(json.data);
     } catch {
       setToast("儀表板資料載入失敗");
@@ -781,7 +782,7 @@ export const Screen01_Dashboard: React.FC<Screen01DashboardProps> = (props) => {
         headers,
         body: JSON.stringify({ message: announceMsg.trim() }),
       });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (!json?.ok) throw new Error(json?.message || "發送失敗");
       setToast(json.message || "公告已發送");
       setAnnounceOpen(false);

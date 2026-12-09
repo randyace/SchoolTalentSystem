@@ -2,6 +2,7 @@
 // UserSecurityPanel.tsx — System User Security Detail (Chunk 3)
 // Alert banner · 5 status cards · 5 action cards with confirm modals
 // ─────────────────────────────────────────────────────────────────────────────
+import { parseJsonOrFallback } from "./safeJson";
 import React, { useCallback, useEffect, useState } from "react";
 import { ERP } from "./erpTokens";
 import {
@@ -223,7 +224,7 @@ export const UserSecurityPanel: React.FC<UserSecurityPanelProps> = ({
         credentials: "same-origin",
         headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
       });
-      const data = await res.json().catch(() => ({}));
+      const data = await parseJsonOrFallback(res, {});
       if (!res.ok || data.ok === false) throw new Error(data.message || `HTTP ${res.status}`);
       applyStatus(data.data);
     } catch (e) {
@@ -247,7 +248,7 @@ export const UserSecurityPanel: React.FC<UserSecurityPanelProps> = ({
         headers: jsonHeaders(csrfName, csrfHash),
         body: JSON.stringify(body || {}),
       });
-      const data = await res.json().catch(() => ({}));
+      const data = await parseJsonOrFallback(res, {});
       if (!res.ok || data.ok === false) throw new Error(data.message || `HTTP ${res.status}`);
       if (data.data) applyStatus(data.data);
       else await load();

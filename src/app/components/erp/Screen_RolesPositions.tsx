@@ -2,6 +2,7 @@
 // Screen 1.D.6  角色與崗位 / Roles & Positions
 // UI Pattern: Left Table + Right Slide-out Drawer — hydrated via /api/system-config/roles
 // ─────────────────────────────────────────────────────────────────────────────
+import { parseJsonResponse, parseJsonOrFallback } from "./safeJson";
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { ERP } from "./erpTokens";
 import {
@@ -174,7 +175,7 @@ export const Screen_RolesPositions: React.FC<ScreenRolesPositionsProps> = ({
         credentials: "same-origin",
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       const rows = Array.isArray(json?.data) ? json.data.map(mapApiRole) : [];
       const tierCards = Array.isArray(json?.achievement_tiers)
         ? json.achievement_tiers.map(mapApiTier)
@@ -298,7 +299,7 @@ export const Screen_RolesPositions: React.FC<ScreenRolesPositionsProps> = ({
           body: JSON.stringify(body),
         },
       );
-      const json = await res.json().catch(() => ({}));
+      const json = await parseJsonOrFallback(res, {});
       if (!res.ok || json?.ok === false) {
         throw new Error(String(json?.message || `儲存失敗 (HTTP ${res.status})`));
       }
@@ -321,7 +322,7 @@ export const Screen_RolesPositions: React.FC<ScreenRolesPositionsProps> = ({
         headers: apiHeaders(csrfHash),
         credentials: "same-origin",
       });
-      const json = await res.json().catch(() => ({}));
+      const json = await parseJsonOrFallback(res, {});
       if (!res.ok || json?.ok === false) {
         throw new Error(String(json?.message || "刪除失敗"));
       }
@@ -339,11 +340,11 @@ export const Screen_RolesPositions: React.FC<ScreenRolesPositionsProps> = ({
   }, [roles]);
 
   return (
-    <div style={{ display: "flex", height: isMobile ? "auto" : "100%", overflow: isMobile ? "visible" : "hidden", background: ERP.colors.pageBg, fontFamily: F }}>
+    <div style={{ display: "flex", height: "auto", overflow: "visible", background: ERP.colors.pageBg, fontFamily: F }}>
       <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
 
       {/* ── LEFT PANEL ──────────────────────────────────────────────────── */}
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: isMobile ? "visible" : "hidden", minWidth: 0 }}>
+      <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "visible", minWidth: 0 }}>
 
         <div style={{ padding: "20px 24px 14px", flexShrink: 0, borderBottom: `1px solid ${ERP.colors.border}`, background: ERP.colors.surface }}>
           <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 14, flexWrap: "wrap", gap: 10 }}>

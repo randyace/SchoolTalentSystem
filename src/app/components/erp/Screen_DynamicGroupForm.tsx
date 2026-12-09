@@ -1,6 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Dynamic Group Create / Edit — Subject-driven roster tabs
 // ─────────────────────────────────────────────────────────────────────────────
+import { parseJsonResponse } from "./safeJson";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft, BookOpen, ClipboardPaste, Info, Layers,
@@ -282,7 +283,7 @@ export const Screen_DynamicGroupForm: React.FC<Props> = ({
       academic_year: academicYear,
     });
     fetch(`${subjectFormsUrl}?${params}`, { signal: ctrl.signal, headers: { Accept: "application/json" } })
-      .then(r => r.json())
+      .then((r) => parseJsonResponse(r))
       .then(json => {
         const allow = !!json.allow_dynamic_grouping;
         setSubjectAllowsDyn(allow);
@@ -344,7 +345,7 @@ export const Screen_DynamicGroupForm: React.FC<Props> = ({
           signal: ctrl.signal,
           headers: { Accept: "application/json" },
         });
-        const json = await res.json();
+        const json = await parseJsonResponse(res);
         setPickerHits((json.data || []).map((s: any) => ({
           pk: s.pk || s.id,
           student_id: s.student_id,
@@ -403,7 +404,7 @@ export const Screen_DynamicGroupForm: React.FC<Props> = ({
         limit: "200",
       });
       const res = await fetch(`${studentsByFormUrl}?${params}`);
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       const pool: any[] = json.data || [];
       const matched: RosterStudent[] = [];
       let unmatched = 0;

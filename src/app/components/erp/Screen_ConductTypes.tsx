@@ -2,6 +2,7 @@
 // Screen: 行為與考勤類別管理 — Conduct & Attendance Types Configuration
 // Frame: 系統管理 > 系統參數設定 > 行為與考勤類別
 // ─────────────────────────────────────────────────────────────────────────────
+import { parseJsonResponse, parseJsonOrFallback } from "./safeJson";
 import React, { useState, useEffect, useCallback } from "react";
 import { ERP } from "./erpTokens";
 import {
@@ -701,7 +702,7 @@ export const Screen_ConductTypes: React.FC<ScreenConductTypesProps> = ({
         credentials: "same-origin",
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       const rows = Array.isArray(json?.data) ? json.data.map(mapApiConductType) : [];
       setTypes(rows);
       // Do not auto-select on initial load — drawer opens only via Edit / Add
@@ -760,7 +761,7 @@ export const Screen_ConductTypes: React.FC<ScreenConductTypesProps> = ({
           body: JSON.stringify(body),
         },
       );
-      const json = await res.json().catch(() => ({}));
+      const json = await parseJsonOrFallback(res, {});
       if (!res.ok || json?.ok === false) {
         throw new Error(String(json?.message || `儲存失敗 (HTTP ${res.status})`));
       }
@@ -782,7 +783,7 @@ export const Screen_ConductTypes: React.FC<ScreenConductTypesProps> = ({
         headers: apiHeaders(csrfHash),
         credentials: "same-origin",
       });
-      const json = await res.json().catch(() => ({}));
+      const json = await parseJsonOrFallback(res, {});
       if (!res.ok || json?.ok === false) {
         throw new Error(String(json?.message || "狀態切換失敗"));
       }
@@ -798,13 +799,13 @@ export const Screen_ConductTypes: React.FC<ScreenConductTypesProps> = ({
 
   return (
     <div style={{
-      display: "flex", height: isMobile ? "auto" : "100%", overflow: isMobile ? "visible" : "hidden",
+      display: "flex", height: "auto", overflow: "visible",
       background: C.pageBg, fontFamily: F,
     }}>
       <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
 
       {/* ── LEFT: Main content ── */}
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: isMobile ? "visible" : "hidden", minWidth: 0 }}>
+      <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "visible", minWidth: 0 }}>
 
         {/* ── Page Header ── */}
         <div style={{

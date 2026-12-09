@@ -3,6 +3,7 @@
 // AI 智能文案工作站 — AI Copywriting Workspace + AI Data Assistant
 // ERP Module 1.F.3 / 6
 // ─────────────────────────────────────────────────────────────────────────────
+import { parseJsonOrFallback } from "./safeJson";
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { ERP } from "./erpTokens";
 import {
@@ -988,7 +989,7 @@ export const Screen_AIWritingWorkspace: React.FC<ScreenAIWritingWorkspaceProps> 
         credentials: "same-origin",
         headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest", ...(csrfHash ? { "X-CSRF-TOKEN": csrfHash } : {}) },
       });
-      const data = await res.json().catch(() => ({}));
+      const data = await parseJsonOrFallback(res, {});
       if (!res.ok || !data.ok) {
         if (res.status === 413) {
           throw new Error(
@@ -1092,7 +1093,7 @@ export const Screen_AIWritingWorkspace: React.FC<ScreenAIWritingWorkspaceProps> 
         headers: jsonHeaders(csrfName, csrfHash),
         body: JSON.stringify(body),
       });
-      const data = await res.json().catch(() => ({}));
+      const data = await parseJsonOrFallback(res, {});
       if (!res.ok || !data.ok) {
         throw new Error(data.message || `generate HTTP ${res.status}`);
       }
@@ -1175,7 +1176,7 @@ export const Screen_AIWritingWorkspace: React.FC<ScreenAIWritingWorkspaceProps> 
           },
         }),
       });
-      const data = await res.json().catch(() => ({}));
+      const data = await parseJsonOrFallback(res, {});
       if (!res.ok || !data.ok) throw new Error(data.message || "save failed");
       if (data.version) {
         const ver = data.version as DocVersion;

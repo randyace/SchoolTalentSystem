@@ -2,6 +2,7 @@
 // 1.F.3 AI 提示詞 — Prompt Portal (n8n Webhook Orchestration)
 // Authentic layout from Screen06_PromptTuning + live GB10 save/test wiring.
 // ─────────────────────────────────────────────────────────────────────────────
+import { parseJsonResponse, parseJsonOrFallback } from "./safeJson";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Webhook, Cpu, Zap, CheckCircle2, Save, TestTube2, Plus, Server, MemoryStick,
@@ -169,7 +170,7 @@ export const Screen_PromptPortal: React.FC<ScreenPromptPortalProps> = ({
           credentials: "same-origin",
           headers: { Accept: "application/json; charset=utf-8" },
         });
-        const data = await res.json().catch(() => ({}));
+        const data = await parseJsonOrFallback(res, {});
         if (res.ok && data.ok && data.profile) {
           mergeProfile(data.profile as PromptProfile);
           return true;
@@ -197,7 +198,7 @@ export const Screen_PromptPortal: React.FC<ScreenPromptPortalProps> = ({
           credentials: "same-origin",
           headers: { Accept: "application/json; charset=utf-8" },
         });
-        const data = await res.json().catch(() => ({}));
+        const data = await parseJsonOrFallback(res, {});
         if (cancelled) return;
         if (res.ok && data.ok && Array.isArray(data.profiles)) {
           for (const p of data.profiles as PromptProfile[]) mergeProfile(p);
@@ -270,7 +271,7 @@ export const Screen_PromptPortal: React.FC<ScreenPromptPortalProps> = ({
           temperature: Number(profile.temperature) || 0,
         }),
       });
-      const data = await res.json().catch(() => ({}));
+      const data = await parseJsonOrFallback(res, {});
       if (!res.ok || !data.ok) throw new Error(data.message || `HTTP ${res.status}`);
       if (data.profile) {
         patch({ ...data.profile });
@@ -278,7 +279,7 @@ export const Screen_PromptPortal: React.FC<ScreenPromptPortalProps> = ({
       showToast(true, "已儲存並部署 — GB10 將使用此設定");
       // refresh status
       fetch(statusUrl, { credentials: "same-origin", headers: { Accept: "application/json" } })
-        .then((r) => r.json())
+        .then((r) => parseJsonResponse(r))
         .then((d) => { if (d?.status) setStatus(d.status); })
         .catch(() => undefined);
     } catch (e) {
@@ -306,7 +307,7 @@ export const Screen_PromptPortal: React.FC<ScreenPromptPortalProps> = ({
           test_prompt: "用兩句繁體中文確認你已載入系統提示詞，並說明你的角色（不要輸出 SQL）。",
         }),
       });
-      const data = await res.json().catch(() => ({}));
+      const data = await parseJsonOrFallback(res, {});
       if (!res.ok || !data.ok) throw new Error(data.message || `HTTP ${res.status}`);
       const reply = String(data.result?.reply || "");
       setTestReply(reply);

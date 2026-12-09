@@ -1,5 +1,6 @@
 // Screen_AcornEngine.tsx — 1.G.0 ACORN Algorithm & Parameters Engine (unified single page)
 // ALL numbers from AcornEngineService::getEngineManifest() — never hardcoded demo values.
+import { parseJsonResponse, parseJsonOrFallback } from "./safeJson";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Activity, AlertTriangle, BookOpen, CheckCircle2, ChevronRight, Cpu, FileText,
@@ -164,7 +165,7 @@ async function postJson(url: string, body: Record<string, unknown>, csrfName?: s
     headers,
     body: JSON.stringify(body),
   });
-  const json = await res.json().catch(() => ({}));
+  const json = await parseJsonOrFallback(res, {});
   if (!res.ok || json?.ok === false) throw new Error(json?.message || `HTTP ${res.status}`);
   return json;
 }
@@ -182,7 +183,7 @@ export const Screen_AcornEngine: React.FC<Props> = ({
   csrfHash,
 }) => {
   const [manifest, setManifest] = useState<AcornEngineManifest | null>(initialManifest);
-  const [year, setYear] = useState(academicYear || initialManifest?.academic_year || "2025/26");
+  const [year, setYear] = useState(academicYear || initialManifest?.academic_year || "2026/27");
   const [filter, setFilter] = useState("");
   const [selectedMod, setSelectedMod] = useState<string | null>(initialManifest?.modules?.[0]?.id ?? null);
   const [paramsDraft, setParamsDraft] = useState<ManifestParams | null>(initialManifest?.params ?? null);
@@ -236,7 +237,7 @@ export const Screen_AcornEngine: React.FC<Props> = ({
       credentials: "same-origin",
       headers: { Accept: "application/json" },
     });
-    const json = await res.json();
+    const json = await parseJsonResponse(res);
     if (json?.params) {
       setManifest(json as AcornEngineManifest);
       setParamsDraft(json.params);
@@ -334,7 +335,7 @@ export const Screen_AcornEngine: React.FC<Props> = ({
         credentials: "same-origin",
         headers: { Accept: "application/json" },
       });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (!res.ok || json?.ok === false) throw new Error(json?.message || "診斷失敗");
       setDiag(json);
       setStudentId(id);
@@ -405,7 +406,7 @@ export const Screen_AcornEngine: React.FC<Props> = ({
             }}
             style={{ padding: "7px 10px", borderRadius: 8, border: `1px solid ${D.border}`, fontSize: 12, fontFamily: D.font, background: "#fff" }}
           >
-            {[year, "2025/26", "2024/25", "2023/24"].filter((v, i, a) => a.indexOf(v) === i).map(y => (
+            {[year, "2026/27", "2025/26", "2024/25", "2023/24"].filter((v, i, a) => a.indexOf(v) === i).map(y => (
               <option key={y} value={y}>AY {y}</option>
             ))}
           </select>

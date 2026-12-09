@@ -10,6 +10,7 @@
 // Layout: Full-page, no sidebar, sticky top bar.
 // Hero identity binds from bridge profileMeta / holistic API — never hardcode demo names.
 // ─────────────────────────────────────────────────────────────────────────────
+import { parseJsonOrFallback } from "./safeJson";
 import React, { useState, useEffect } from "react";
 import { ERP } from "./erpTokens";
 import {
@@ -142,6 +143,15 @@ export type HolisticBridgePayload = {
   display_name_zh?: string;
   display_name_en?: string;
   pending_cert_count?: number;
+  records_by_year?: Record<string, {
+    pending_cert_count?: number;
+    achievements?: ProfileAchievement[];
+    academic?: ProfileAcademicRow[];
+    conduct?: ProfileConductRow[];
+    attendance?: ProfileAttendanceRow[];
+    activities?: Array<{ type?: string; name?: string; role?: string; tier?: string }>;
+    footprints?: ActivityFootprint[];
+  }>;
   records?: {
     pending_cert_count?: number;
     achievements?: ProfileAchievement[];
@@ -925,7 +935,7 @@ export const Screen_StudentProfile: React.FC<StudentProfileProps> = ({
           credentials: "same-origin",
           headers: { Accept: "application/json" },
         });
-        const json = await res.json().catch(() => ({}));
+        const json = await parseJsonOrFallback(res, {});
         if (cancelled || !res.ok || !json?.ok) return;
         if (json.profile) setLiveProfile(json.profile);
         if (json.holistic) setLiveHolistic(json.holistic);
@@ -1077,10 +1087,13 @@ export const Screen_StudentProfile: React.FC<StudentProfileProps> = ({
     ?? effectiveHolistic?.records?.pending_cert_count
     ?? 0,
   );
-  const liveAchievements = effectiveHolistic?.records?.achievements ?? [];
-  const liveAcademic = effectiveHolistic?.records?.academic ?? [];
-  const liveConduct = effectiveHolistic?.records?.conduct ?? [];
-  const liveAttendance = effectiveHolistic?.records?.attendance ?? [];
+  const yearScopedRecords = (viewYear && effectiveHolistic?.records_by_year?.[viewYear])
+    ? effectiveHolistic.records_by_year[viewYear]
+    : effectiveHolistic?.records;
+  const liveAchievements = yearScopedRecords?.achievements ?? effectiveHolistic?.records?.achievements ?? [];
+  const liveAcademic = yearScopedRecords?.academic ?? effectiveHolistic?.records?.academic ?? [];
+  const liveConduct = yearScopedRecords?.conduct ?? effectiveHolistic?.records?.conduct ?? [];
+  const liveAttendance = yearScopedRecords?.attendance ?? effectiveHolistic?.records?.attendance ?? [];
 
   const narrativeMasked = liveNarrative?.masked
     || viewData.narrative?.masked
@@ -1128,7 +1141,7 @@ export const Screen_StudentProfile: React.FC<StudentProfileProps> = ({
         credentials: "same-origin",
         body: JSON.stringify({ year: viewYear, compare_year: effectiveCmp || null }),
       });
-      const json = await res.json().catch(() => ({}));
+      const json = await parseJsonOrFallback(res, {});
       if (res.ok && json?.narrative) {
         setLiveNarrative({
           masked: String(json.narrative.masked || ""),
@@ -1166,6 +1179,95 @@ export const Screen_StudentProfile: React.FC<StudentProfileProps> = ({
     ?? effectiveHolistic?.records?.footprints
     ?? []
   );
+
+  // ── Filter & Sort state for Recent PBL & Activity Footprints ───────────────
+  const [fpCategoryFilter, setFpCategoryFilter] = useState<string>("ALL");
+  const [fpTierFilter, setFpTierFilter] = useState<string>("ALL");
+  const [fpDimFilter, setFpDimFilter] = useState<string>("ALL");
+  const [fpSearch, setFpSearch] = useState<string>("");
+  const [fpSort, setFpSort] = useState<"pts_desc" | "tier_desc" | "date_desc" | "title_asc" | "category_asc">("pts_desc");
+
+  // Reset category filter if switching academic year makes the selected category empty
+  useEffect(() => {
+    setFpCategoryFilter("ALL");
+    setFpTierFilter("ALL");
+    setFpDimFilter("ALL");
+  }, [viewYear]);
+
+  const fpCategoryCounts = React.useMemo(() => {
+    const counts: Record<string, number> = { ALL: liveFootprints.length };
+    for (const act of liveFootprints) {
+      const cat = (act.category || act.subject || "活動").trim();
+      counts[cat] = (counts[cat] || 0) + 1;
+    }
+    return counts;
+  }, [liveFootprints]);
+
+  const filteredAndSortedFootprints = React.useMemo(() => {
+    const tierWeight: Record<string, number> = { T4: 4, T3: 3, T2: 2, T1: 1, T0: 0 };
+    const q = fpSearch.trim().toLowerCase();
+
+    const filtered = liveFootprints.filter((act) => {
+      const cat = (act.category || act.subject || "活動").trim();
+      const tierCode = (act.tier_code || act.roleTier || "T1").toUpperCase();
+      const acornIdx = Number.isFinite(act.acornIdx) ? Math.max(0, Math.min(ACORN_AXES.length - 1, Number(act.acornIdx))) : 1;
+      const dim = ACORN_AXES[acornIdx] ?? ACORN_AXES[1];
+      const dimLabel = (act.acorn_dimension_label || dim.zh).trim();
+
+      if (fpCategoryFilter !== "ALL" && cat !== fpCategoryFilter) return false;
+      if (fpTierFilter !== "ALL" && tierCode !== fpTierFilter) return false;
+      if (fpDimFilter !== "ALL" && dimLabel !== fpDimFilter && dim.zh !== fpDimFilter) return false;
+
+      if (q !== "") {
+        const hay = [
+          act.title, act.name, act.title_en, act.enName,
+          cat, act.role_name, act.role, tierCode, dimLabel, act.award, act.project_name,
+        ].filter(Boolean).join(" ").toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    return [...filtered].sort((a, b) => {
+      const ptsA = Number(a.awarded_points ?? a.acornPts ?? 0);
+      const ptsB = Number(b.awarded_points ?? b.acornPts ?? 0);
+      const tierA = tierWeight[(a.tier_code || a.roleTier || "T1").toUpperCase()] ?? 1;
+      const tierB = tierWeight[(b.tier_code || b.roleTier || "T1").toUpperCase()] ?? 1;
+      const titleA = (a.title || a.name || "").trim();
+      const titleB = (b.title || b.name || "").trim();
+      const catA = (a.category || a.subject || "活動").trim();
+      const catB = (b.category || b.subject || "活動").trim();
+      const dateA = (a.date && !a.date.startsWith("AY ") ? a.date : "").trim();
+      const dateB = (b.date && !b.date.startsWith("AY ") ? b.date : "").trim();
+
+      if (fpSort === "pts_desc") {
+        if (ptsB !== ptsA) return ptsB - ptsA;
+        if (tierB !== tierA) return tierB - tierA;
+        return titleA.localeCompare(titleB, "zh-HK");
+      }
+      if (fpSort === "tier_desc") {
+        if (tierB !== tierA) return tierB - tierA;
+        if (ptsB !== ptsA) return ptsB - ptsA;
+        return titleA.localeCompare(titleB, "zh-HK");
+      }
+      if (fpSort === "date_desc") {
+        if (dateA !== dateB) {
+          if (!dateA) return 1;
+          if (!dateB) return -1;
+          return dateB.localeCompare(dateA);
+        }
+        return ptsB - ptsA;
+      }
+      if (fpSort === "category_asc") {
+        const cmpCat = catA.localeCompare(catB, "zh-HK");
+        if (cmpCat !== 0) return cmpCat;
+        if (ptsB !== ptsA) return ptsB - ptsA;
+        return titleA.localeCompare(titleB, "zh-HK");
+      }
+      // title_asc
+      return titleA.localeCompare(titleB, "zh-HK");
+    });
+  }, [liveFootprints, fpCategoryFilter, fpTierFilter, fpDimFilter, fpSearch, fpSort, ACORN_AXES]);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", minHeight: "100%", background: ERP.colors.pageBg, fontFamily: F }}>
@@ -1331,7 +1433,6 @@ export const Screen_StudentProfile: React.FC<StudentProfileProps> = ({
             <span style={{ fontSize: 11, color: ERP.colors.textMuted, marginRight: 2 }}>關聯模組：</span>
             {[
               { label: "M3 · ACORN 成長特徵",  color: "#1D4ED8",         bg: "#DBEAFE"                },
-              { label: "M4 · 成就證書審批",   color: "#16A34A",         bg: "#DCFCE7"                },
               { label: "M6 · AI 成果分析",    color: "#6D28D9",         bg: "#EDE9FE"                },
               { label: "Mod C · 積點制度",    color: ERP.colors.amber,  bg: ERP.colors.amberLight    },
               { label: "Mod D · 參與追蹤",    color: ERP.colors.teal,   bg: ERP.colors.tealLight     },
@@ -1350,7 +1451,6 @@ export const Screen_StudentProfile: React.FC<StudentProfileProps> = ({
         {(() => {
           const TABS: { id: "overview" | "certs" | "academic" | "conduct"; icon: React.ReactNode; zh: string; short: string; en: string; badge?: number }[] = [
             { id: "overview",  icon: <BarChart2 size={14} />,  zh: "全人特徵圖譜",     short: "特徵圖譜", en: "Holistic Overview"      },
-            { id: "certs",     icon: <FileBadge size={14} />,  zh: "🎖️ 成就與證書審批", short: "成就審批", en: "Cert Approvals", badge: pendingCertCount > 0 ? pendingCertCount : undefined },
             { id: "academic",  icon: <BookOpen size={14} />,   zh: "學業成績明細",     short: "學業成績", en: "Academic Records"       },
             { id: "conduct",   icon: <UserCheck size={14} />,  zh: "行為與出缺席",     short: "行為出缺", en: "Conduct & Attendance"   },
           ];
@@ -1812,34 +1912,237 @@ export const Screen_StudentProfile: React.FC<StudentProfileProps> = ({
         </div>{/* /2-col */}
 
         {/* ──────────────────────────────────────────────────────────────────
-            ACTIVITY MATRIX  —  PBL & ECA Footprints (live DB)
+            ACTIVITY MATRIX  —  PBL & ECA Footprints (live DB + Filter & Sort)
         ────────────────────────────────────────────────────────────────── */}
         <div style={{ background: ERP.colors.surface, borderRadius: ERP.radius.xl, border: `1px solid ${ERP.colors.border}`, overflow: "hidden", boxShadow: ERP.shadow.sm }}>
           {/* Section header */}
-          <div style={{ padding: "14px 22px", borderBottom: `1px solid ${ERP.colors.border}`, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <div style={{ padding: "14px 22px", borderBottom: `1px solid ${ERP.colors.border}`, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <div style={{ width: 30, height: 30, borderRadius: ERP.radius.md, background: ERP.colors.accentPale, display: "flex", alignItems: "center", justifyContent: "center" }}>
                 <Layers size={15} color={ERP.colors.accent} />
               </div>
               <div>
                 <span style={{ fontSize: 14, fontWeight: 700, color: ERP.colors.textPrimary }}>近期跨學科實作與活動軌跡</span>
-                <div style={{ fontSize: 10, color: ERP.colors.textMuted }}>Recent PBL &amp; Activity Footprints</div>
+                <div style={{ fontSize: 10, color: ERP.colors.textMuted }}>Recent PBL &amp; Activity Footprints · AY {viewYear}</div>
               </div>
             </div>
-            <span style={{ fontSize: 11, color: ERP.colors.textMuted }}>{liveFootprints.length} 項紀錄</span>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              {(fpCategoryFilter !== "ALL" || fpTierFilter !== "ALL" || fpDimFilter !== "ALL" || fpSearch.trim() !== "") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFpCategoryFilter("ALL");
+                    setFpTierFilter("ALL");
+                    setFpDimFilter("ALL");
+                    setFpSearch("");
+                  }}
+                  style={{
+                    padding: "4px 10px", fontSize: 11, fontWeight: 700,
+                    borderRadius: ERP.radius.full, border: `1px solid ${ERP.colors.border}`,
+                    background: "#F8FAFC", color: ERP.colors.textSecondary, cursor: "pointer", fontFamily: F,
+                  }}
+                >
+                  清除篩選
+                </button>
+              )}
+              <span style={{
+                fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: ERP.radius.full,
+                background: ERP.colors.pageBg, color: ERP.colors.textSecondary, border: `1px solid ${ERP.colors.border}`,
+              }}>
+                顯示 {filteredAndSortedFootprints.length} / 共 {liveFootprints.length} 項紀錄
+              </span>
+            </div>
           </div>
 
+          {/* Filter & Sort Toolbar (shown when the year has footprints) */}
+          {liveFootprints.length > 0 && (
+            <div style={{
+              padding: "12px 22px",
+              borderBottom: `1px solid ${ERP.colors.border}`,
+              background: "#FAFCFF",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              flexWrap: "wrap",
+              gap: 10,
+            }}>
+              {/* Category Quick Filter Pills */}
+              <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                {Object.keys(fpCategoryCounts).map((catKey) => {
+                  const active = fpCategoryFilter === catKey;
+                  const label = catKey === "ALL" ? "全部類別" : catKey;
+                  const cnt = fpCategoryCounts[catKey] ?? 0;
+                  return (
+                    <button
+                      key={catKey}
+                      type="button"
+                      onClick={() => setFpCategoryFilter(catKey)}
+                      style={{
+                        display: "inline-flex", alignItems: "center", gap: 5,
+                        padding: "5px 11px", borderRadius: ERP.radius.full,
+                        fontSize: 11.5, fontWeight: active ? 800 : 600,
+                        border: `1px solid ${active ? ERP.colors.accent : ERP.colors.border}`,
+                        background: active ? ERP.colors.accent : "#fff",
+                        color: active ? "#fff" : ERP.colors.textSecondary,
+                        cursor: "pointer", fontFamily: F, transition: "all 0.12s",
+                      }}
+                    >
+                      <span>{label}</span>
+                      <span style={{
+                        fontSize: 10, fontWeight: 800,
+                        padding: "0px 6px", borderRadius: 999,
+                        background: active ? "rgba(255,255,255,0.22)" : ERP.colors.pageBg,
+                        color: active ? "#fff" : ERP.colors.textMuted,
+                      }}>
+                        {cnt}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Right controls: Search + Tier + ACORN Dimension + Sort */}
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                {/* Keyword search */}
+                <input
+                  type="text"
+                  value={fpSearch}
+                  onChange={e => setFpSearch(e.target.value)}
+                  placeholder="搜尋活動、學會、角色或獎項…"
+                  style={{
+                    padding: "5px 10px", fontSize: 11.5, width: 185,
+                    border: `1px solid ${ERP.colors.border}`, borderRadius: ERP.radius.md,
+                    background: "#fff", color: ERP.colors.textPrimary, fontFamily: F, outline: "none",
+                  }}
+                />
+
+                {/* Tier Filter */}
+                <div style={{ position: "relative" }}>
+                  <select
+                    value={fpTierFilter}
+                    onChange={e => setFpTierFilter(e.target.value)}
+                    style={{
+                      padding: "5px 24px 5px 9px", fontSize: 11.5, fontWeight: 700,
+                      border: `1px solid ${fpTierFilter !== "ALL" ? ERP.colors.accent : ERP.colors.border}`,
+                      borderRadius: ERP.radius.md,
+                      background: fpTierFilter !== "ALL" ? ERP.colors.accentPale : "#fff",
+                      color: fpTierFilter !== "ALL" ? ERP.colors.accent : ERP.colors.textSecondary,
+                      fontFamily: F, appearance: "none", cursor: "pointer", outline: "none",
+                    }}
+                  >
+                    <option value="ALL">所有層級 (T1–T4)</option>
+                    <option value="T4">T4 領袖／獲獎</option>
+                    <option value="T3">T3 核心領導</option>
+                    <option value="T2">T2 幹事／協作</option>
+                    <option value="T1">T1 參與／會員</option>
+                  </select>
+                  <ChevronDown size={11} color={ERP.colors.textMuted} style={{ position: "absolute", right: 7, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }} />
+                </div>
+
+                {/* ACORN Dimension Filter */}
+                <div style={{ position: "relative" }}>
+                  <select
+                    value={fpDimFilter}
+                    onChange={e => setFpDimFilter(e.target.value)}
+                    style={{
+                      padding: "5px 24px 5px 9px", fontSize: 11.5, fontWeight: 700,
+                      border: `1px solid ${fpDimFilter !== "ALL" ? ERP.colors.accent : ERP.colors.border}`,
+                      borderRadius: ERP.radius.md,
+                      background: fpDimFilter !== "ALL" ? ERP.colors.accentPale : "#fff",
+                      color: fpDimFilter !== "ALL" ? ERP.colors.accent : ERP.colors.textSecondary,
+                      fontFamily: F, appearance: "none", cursor: "pointer", outline: "none",
+                    }}
+                  >
+                    <option value="ALL">所有六育維度</option>
+                    {ACORN_AXES.map(ax => (
+                      <option key={ax.key || ax.zh} value={ax.sub || ax.badge || ax.zh}>
+                        {ax.zh} · {ax.sub || ax.en}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown size={11} color={ERP.colors.textMuted} style={{ position: "absolute", right: 7, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }} />
+                </div>
+
+                {/* Sort Selector */}
+                <div style={{ position: "relative" }}>
+                  <select
+                    value={fpSort}
+                    onChange={e => setFpSort(e.target.value as typeof fpSort)}
+                    style={{
+                      padding: "5px 24px 5px 9px", fontSize: 11.5, fontWeight: 700,
+                      border: `1px solid ${ERP.colors.border}`, borderRadius: ERP.radius.md,
+                      background: "#fff", color: ERP.colors.textPrimary,
+                      fontFamily: F, appearance: "none", cursor: "pointer", outline: "none",
+                    }}
+                  >
+                    <option value="pts_desc">排序：積點由高至低</option>
+                    <option value="tier_desc">排序：角色層級 (T4→T1)</option>
+                    <option value="category_asc">排序：按活動類別分組</option>
+                    <option value="date_desc">排序：日期由近至遠</option>
+                    <option value="title_asc">排序：名稱 (A→Z)</option>
+                  </select>
+                  <ChevronDown size={11} color={ERP.colors.textMuted} style={{ position: "absolute", right: 7, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }} />
+                </div>
+              </div>
+            </div>
+          )}
+
           {liveFootprints.length === 0 ? (
+            <div style={{ padding: "28px 22px", textAlign: "center", color: ERP.colors.textMuted, fontSize: 12, display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
+              <div>本學年（{viewYear}）暫無跨學科實作與活動軌跡。</div>
+              {(() => {
+                const otherYearsWithFp = Object.keys(ACORN_DATA).filter(
+                  yr => yr !== viewYear && ((ACORN_DATA[yr]?.footprints?.length ?? 0) > 0)
+                );
+                if (otherYearsWithFp.length === 0) return null;
+                return (
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
+                    <span style={{ fontSize: 11.5, color: ERP.colors.textSecondary }}>
+                      此學生於其他學年共有活動／學會紀錄：
+                    </span>
+                    {otherYearsWithFp.map(yr => (
+                      <button
+                        key={yr}
+                        type="button"
+                        onClick={() => setViewYear(yr)}
+                        style={{
+                          padding: "4px 10px",
+                          fontSize: 11.5,
+                          fontWeight: 700,
+                          borderRadius: ERP.radius.md,
+                          border: `1px solid ${ERP.colors.accent}`,
+                          background: ERP.colors.accentPale,
+                          color: ERP.colors.accent,
+                          cursor: "pointer",
+                          fontFamily: F,
+                        }}
+                      >
+                        切換至 {ACORN_DATA[yr]?.label || yr}（{ACORN_DATA[yr]?.footprints?.length ?? 0} 項紀錄）
+                      </button>
+                    ))}
+                  </div>
+                );
+              })()}
+            </div>
+          ) : filteredAndSortedFootprints.length === 0 ? (
             <div style={{ padding: "28px 22px", textAlign: "center", color: ERP.colors.textMuted, fontSize: 12 }}>
-              本學年暫無跨學科實作與活動軌跡。
+              沒有符合目前篩選條件的活動紀錄。
             </div>
           ) : (
-            liveFootprints.map((act, idx) => {
+            filteredAndSortedFootprints.map((act, idx) => {
               const title = (act.title || act.name || "（未命名活動）").trim();
-              const enName = (act.title_en || act.enName || "").trim();
+              const rawEnName = (act.title_en || act.enName || "").trim();
+              // Suppress duplicate subtitle if enName is identical to title or already contained in title
+              const showEnName = rawEnName !== "" && rawEnName.toLowerCase() !== title.toLowerCase() && !title.toLowerCase().includes(rawEnName.toLowerCase());
               const subject = (act.category || act.subject || "活動").trim();
-              const role = (act.role_name || act.role || "參加者").trim();
+              const rawRole = (act.role_name || act.role || "參加者").trim();
               const tierCode = (act.tier_code || act.roleTier || "T1").toUpperCase();
+              // Strip redundant leading "T1 " / "T2 " / "T4 " from role text since tier badge is already shown next to it
+              const cleanRole = rawRole.replace(/^T[0-4]\s*/i, "").trim() || rawRole;
+              const awardText = (act.award || "").trim();
+              const dateDisplay = (act.date && act.date.trim() !== "")
+                ? act.date.trim()
+                : `AY ${act.academic_year || viewYear}`;
               const statusKey = (
                 act.status === "reviewing" ? "reviewing"
                   : act.status === "ongoing" ? "ongoing"
@@ -1852,14 +2155,24 @@ export const Screen_StudentProfile: React.FC<StudentProfileProps> = ({
               const ptsLabel = act.awarded_points_label || `${pts >= 0 ? "+" : ""}${pts}`;
               const tier = TIER_CFG[tierCode] ?? TIER_CFG.T1;
               const stat = STATUS_CFG[statusKey];
-              const isLast = idx === liveFootprints.length - 1;
+              const isLast = idx === filteredAndSortedFootprints.length - 1;
+
+              const catBadgeStyle = subject === "學會"
+                ? { bg: "#F3E8FF", color: "#7E22CE", border: "#E9D5FF" }
+                : subject === "體育"
+                  ? { bg: "#FFE4E6", color: "#E11D48", border: "#FECDD3" }
+                  : subject === "藝術" || subject === "文藝"
+                    ? { bg: "#FFEDD5", color: "#EA580C", border: "#FED7AA" }
+                    : subject === "學術"
+                      ? { bg: "#DBEAFE", color: "#2563EB", border: "#BFDBFE" }
+                      : { bg: "#ECFDF5", color: "#059669", border: "#A7F3D0" };
 
               return (
                 <div
                   key={act.id || `${title}-${idx}`}
                   style={{
-                    display: "flex", alignItems: "center", gap: 16,
-                    padding: "16px 22px",
+                    display: "flex", alignItems: "center", gap: 14,
+                    padding: "14px 22px",
                     borderBottom: !isLast ? `1px solid ${ERP.colors.divider}` : "none",
                     flexWrap: "wrap" as const,
                     transition: "background 0.1s",
@@ -1868,34 +2181,51 @@ export const Screen_StudentProfile: React.FC<StudentProfileProps> = ({
                   onMouseLeave={e => (e.currentTarget as HTMLDivElement).style.background = "transparent"}
                 >
                   <div style={{
-                    width: 12, height: 12, borderRadius: "50%", flexShrink: 0,
-                    background: dim.color, border: "2.5px solid #fff",
-                    boxShadow: `0 0 0 2.5px ${dim.color}40`,
+                    width: 11, height: 11, borderRadius: "50%", flexShrink: 0,
+                    background: dim.color, border: "2px solid #fff",
+                    boxShadow: `0 0 0 2px ${dim.color}40`,
                   }} />
 
-                  <div style={{ flex: 1, minWidth: 180 }}>
-                    <div style={{ fontSize: 14, fontWeight: 700, color: ERP.colors.textPrimary, marginBottom: 2 }}>{title}</div>
-                    <div style={{ fontSize: 11, color: ERP.colors.textMuted, display: "flex", alignItems: "center", gap: 5 }}>
-                      <Calendar size={10} /> {(act.date || "—")}{enName ? ` · ${enName}` : ""}
+                  <div style={{ flex: 1, minWidth: 200 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 3 }}>
+                      <span style={{ fontSize: 13.5, fontWeight: 700, color: ERP.colors.textPrimary }}>{title}</span>
+                      {awardText && (
+                        <span style={{
+                          display: "inline-flex", alignItems: "center", gap: 4,
+                          fontSize: 10.5, fontWeight: 800, padding: "1px 8px", borderRadius: 999,
+                          background: "#FEF3C7", color: "#B45309", border: "1px solid #FDE68A",
+                        }}>
+                          🏆 {awardText}
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ fontSize: 11, color: ERP.colors.textMuted, display: "flex", alignItems: "center", gap: 6 }}>
+                      <Calendar size={10} />
+                      <span>{dateDisplay}</span>
+                      {showEnName && <span>· {rawEnName}</span>}
                     </div>
                   </div>
 
-                  <span style={{ fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: ERP.radius.xs, background: ERP.colors.accentPale, color: ERP.colors.accent, flexShrink: 0 }}>
+                  <span style={{
+                    fontSize: 11, fontWeight: 700, padding: "2px 9px", borderRadius: ERP.radius.xs,
+                    background: catBadgeStyle.bg, color: catBadgeStyle.color, border: `1px solid ${catBadgeStyle.border}`,
+                    flexShrink: 0,
+                  }}>
                     {subject}
                   </span>
 
-                  <div style={{ display: "flex", gap: 5, alignItems: "center", flexShrink: 0 }}>
+                  <div style={{ display: "flex", gap: 6, alignItems: "center", flexShrink: 0, minWidth: 135 }}>
                     <span style={{ fontSize: 10, fontWeight: 800, padding: "2px 7px", borderRadius: ERP.radius.xs, background: tier.bg, color: tier.color, border: `1px solid ${tier.border}` }}>
                       {tierCode}
                     </span>
-                    <span style={{ fontSize: 12, color: ERP.colors.textSecondary }}>角色：{role}</span>
+                    <span style={{ fontSize: 12, color: ERP.colors.textSecondary, fontWeight: 600 }}>角色：{cleanRole}</span>
                   </div>
 
                   <span style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: ERP.radius.full, background: stat.bg, color: stat.color, border: `1px solid ${stat.border}`, flexShrink: 0 }}>
                     {stat.icon} 狀態：{stat.label}
                   </span>
 
-                  <span style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 10, fontWeight: 800, padding: "3px 10px", borderRadius: ERP.radius.full, background: dim.bg, color: dim.color, border: `1px solid ${dim.border}`, flexShrink: 0 }}>
+                  <span style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 10.5, fontWeight: 800, padding: "3px 10px", borderRadius: ERP.radius.full, background: dim.bg, color: dim.color, border: `1px solid ${dim.border}`, flexShrink: 0, minWidth: 110, justifyContent: "center" }}>
                     獲得機遇：{dimLabel} {ptsLabel}
                   </span>
                 </div>

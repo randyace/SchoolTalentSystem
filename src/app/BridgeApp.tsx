@@ -4,6 +4,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import React from "react";
 import { Frame02_AppShell } from "./components/erp/Frame02_AppShell";
+import { readPreferredAcademicYear, writePreferredAcademicYear } from "./components/erp/academicYear";
 import { Screen_StudentProfile } from "./components/erp/Screen_StudentProfile";
 import { Screen_StudentsbyYear } from "./components/erp/Screen_StudentsbyYear";
 import { Screen_ClassList } from "./components/erp/Screen_ClassList";
@@ -20,6 +21,8 @@ import { Screen_BulkGroupAward } from "./components/erp/Screen_BulkGroupAward";
 import { Screen_CertificateTemplates } from "./components/erp/Screen_CertificateTemplates";
 import { Screen_Achievements } from "./components/erp/Screen_Achievements";
 import { Screen_SystemSettings } from "./components/erp/Screen_SystemSettings";
+import { Screen_ActivityCategories } from "./components/erp/Screen_ActivityCategories";
+import { Screen_Departments } from "./components/erp/Screen_Departments";
 import { Screen_TierMapping } from "./components/erp/Screen_TierMapping";
 import { Screen_AcornEngine } from "./components/erp/Screen_AcornEngine";
 import { Screen_ConductTypes } from "./components/erp/Screen_ConductTypes";
@@ -81,6 +84,8 @@ export type StsBridgePage =
   | "prompt-portal"
   | "settings"
   | "system-settings"
+  | "activity-categories"
+  | "departments"
   | "tier-mapping"
   | "acorn-engine"
   | "conduct-types"
@@ -127,6 +132,7 @@ export interface StsBridgeConfig {
   form?: string | null;
   matrix?: Record<string, unknown> | null;
   academicYear?: string;
+  academicYearExplicit?: boolean;
   academicYears?: string[];
   /** 1.F.1 Data Import wizard */
   modules?: unknown[];
@@ -467,25 +473,55 @@ function go(path: string) {
   window.location.href = path;
 }
 
+function resolveBridgeAcademicYear(config?: StsBridgeConfig): string {
+  const bridge = config || (typeof window !== "undefined" ? (window.__STS_BRIDGE__ as StsBridgeConfig | undefined) : undefined);
+  const years = Array.isArray(bridge?.academicYears) ? bridge!.academicYears! : [];
+  const serverYear = (bridge?.academicYear || "").trim();
+  const explicit = !!bridge?.academicYearExplicit;
+
+  let urlYear = "";
+  if (typeof window !== "undefined") {
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      urlYear = (sp.get("academic_year") || sp.get("year") || "").trim();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  let chosen = "";
+  if (urlYear) {
+    chosen = urlYear;
+  } else if (explicit && serverYear) {
+    chosen = serverYear;
+  } else {
+    const preferred = readPreferredAcademicYear();
+    if (preferred && (years.length === 0 || years.includes(preferred))) {
+      chosen = preferred;
+    } else if (serverYear) {
+      chosen = serverYear;
+    } else if (years.length > 0) {
+      chosen = years[0];
+    } else {
+      chosen = "2026/27";
+    }
+  }
+
+  if (chosen && chosen !== "all" && (urlYear || explicit || !readPreferredAcademicYear())) {
+    writePreferredAcademicYear(chosen);
+  }
+  return chosen;
+}
+
 function shell(navId: string, children: React.ReactNode, config?: StsBridgeConfig) {
   const bridge = config || (window.__STS_BRIDGE__ as StsBridgeConfig | undefined);
   const user = config?.currentUser || bridge?.currentUser || null;
   const logoutUrl = config?.logoutUrl || bridge?.logoutUrl || "/logout";
   const profileUrl = config?.profileUrl || bridge?.profileUrl || "/profile";
   const role = (user?.role || "").toLowerCase();
-  const schoolName = config?.schoolName || bridge?.schoolName || bridge?.schoolDisplayName || "香港神託會培敦中學";
-  const schoolNameEn = config?.schoolNameEn || bridge?.schoolNameEn || "Stewards Pooi Tun Secondary School";
-  // Prefer server-resolved year; fall back to last user choice (never invent empty 2025/26 when DB has 2026/27).
-  let academicYear = config?.academicYear || bridge?.academicYear || "";
-  if (!academicYear && typeof window !== "undefined") {
-    try {
-      academicYear = localStorage.getItem("sts.preferredAcademicYear") || "";
-    } catch { /* ignore */ }
-  }
-  if (!academicYear) academicYear = "2025/26";
-  if (academicYear && academicYear !== "all" && typeof window !== "undefined") {
-    try { localStorage.setItem("sts.preferredAcademicYear", academicYear); } catch { /* ignore */ }
-  }
+  const schoolName = config?.schoolName || bridge?.schoolName || bridge?.schoolDisplayName || "示範中學";
+  const schoolNameEn = config?.schoolNameEn || bridge?.schoolNameEn || "Demo Secondary School";
+  const academicYear = resolveBridgeAcademicYear(config || bridge);
   return (
     <Frame02_AppShell
       activeNavId={navId}
@@ -504,6 +540,7 @@ function shell(navId: string, children: React.ReactNode, config?: StsBridgeConfi
 
 export const BridgeApp: React.FC<{ config: StsBridgeConfig }> = ({ config }) => {
   const nav = config.activeNavId;
+  const activeYear = resolveBridgeAcademicYear(config);
   const wrap = (navId: string, children: React.ReactNode) => shell(navId, children, config);
 
   switch (config.page) {
@@ -513,8 +550,8 @@ export const BridgeApp: React.FC<{ config: StsBridgeConfig }> = ({ config }) => 
           studentId={config.profile?.student_id || "unknown"}
           onBack={() => go("/students")}
           routeSource="roster"
-          schoolName={config.schoolDisplayName || config.schoolName || "香港神託會培敦中學"}
-          schoolNameEn={config.schoolNameEn || "Stewards Pooi Tun Secondary School"}
+          schoolName={config.schoolDisplayName || config.schoolName || "示範中學"}
+          schoolNameEn={config.schoolNameEn || "Demo Secondary School"}
           holistic={config.holistic ?? null}
           profileMeta={config.profile ? {
             student_id: config.profile.student_id,
@@ -550,7 +587,7 @@ export const BridgeApp: React.FC<{ config: StsBridgeConfig }> = ({ config }) => 
       return wrap(nav || "students-by-year", (
         <Screen_StudentBatchCreate
           classCatalog={config.classCatalog}
-          academicYear={config.academicYear || "2025/26"}
+          academicYear={activeYear}
           storeUrl={config.storeUrl || "/students/store"}
           cancelUrl="/students"
           flashError={config.flashError}
@@ -584,7 +621,7 @@ export const BridgeApp: React.FC<{ config: StsBridgeConfig }> = ({ config }) => 
             form_teacher_zh_hk: "",
             formTeacher: "",
             headcount: 0,
-            academic_year: config.academicYear || "2025/26",
+            academic_year: activeYear,
             updateUrl: "/classes",
           }}
           students={config.students}
@@ -606,7 +643,7 @@ export const BridgeApp: React.FC<{ config: StsBridgeConfig }> = ({ config }) => 
           templateUrl={config.templateUrl || "/admin/data-import/template"}
           sampleUrl={config.sampleUrl || "/admin/data-import/sample"}
           acornRecalcUrl={config.acornRecalcUrl || "/admin/acorn-engine"}
-          academicYear={config.academicYear || "2025/26"}
+          academicYear={activeYear}
           broadsheetAnalyzeUrl={(config as any).broadsheetAnalyzeUrl || "/api/data-import/broadsheet/analyze"}
           broadsheetExecuteUrl={(config as any).broadsheetExecuteUrl || "/api/data-import/broadsheet/execute"}
           broadsheetBatchesUrl={(config as any).broadsheetBatchesUrl || "/api/data-import/broadsheet/batches"}
@@ -647,7 +684,7 @@ export const BridgeApp: React.FC<{ config: StsBridgeConfig }> = ({ config }) => 
         <Screen_DynamicGroupList
           groups={config.groups}
           academicYears={config.academicYears}
-          academicYear={config.academicYear || "2025/26"}
+          academicYear={activeYear}
           forms={config.forms}
           subjectAreas={config.subjectAreas}
           filterForm={config.filterForm || "全部"}
@@ -664,7 +701,7 @@ export const BridgeApp: React.FC<{ config: StsBridgeConfig }> = ({ config }) => 
         <Screen_DynamicGroupForm
           lockedForm={config.lockedForm || config.initialGroup?.form || ""}
           forms={config.forms}
-          academicYear={config.academicYear || "2025/26"}
+          academicYear={activeYear}
           subjects={(config.subjects || []).map((s: any) => ({
             id: Number(s.id || s.dbId || 0),
             code: s.code,
@@ -693,6 +730,7 @@ export const BridgeApp: React.FC<{ config: StsBridgeConfig }> = ({ config }) => 
       return wrap(nav || "subjects", (
         <Screen_Subjects
           lang="zh-HK"
+          academicYear={activeYear}
           subjects={config.subjects as any}
           klas={config.klas as any}
           acorns={config.acorns as any}
@@ -750,7 +788,7 @@ export const BridgeApp: React.FC<{ config: StsBridgeConfig }> = ({ config }) => 
         <Screen_TermWeightings
           subjects={(config.subjects as any) || []}
           subjectId={config.subjectId ?? null}
-          academicYear={config.academicYear || "2025/26"}
+          academicYear={activeYear}
           form={config.form ?? null}
           matrix={(config.matrix as any) || null}
           saveUrl={config.saveUrl || "/term-weightings/save"}
@@ -806,7 +844,7 @@ export const BridgeApp: React.FC<{ config: StsBridgeConfig }> = ({ config }) => 
         <Screen_ClubManagement
           clubs={config.clubs || []}
           summary={config.summary}
-          academicYear={config.academicYear || "2025/26"}
+          academicYear={activeYear}
           rosterUrlBase={config.rosterUrlBase || "/clubs/roster"}
           storeUrl={config.storeUrl || "/clubs"}
           flashSuccess={config.flashSuccess}
@@ -826,7 +864,7 @@ export const BridgeApp: React.FC<{ config: StsBridgeConfig }> = ({ config }) => 
           achievementLevels={(config.achievementLevels as any) || []}
           achievementLevelId={config.achievementLevelId ?? (config.club as any)?.achievementLevelId ?? null}
           roleTitles={(config.roleTitles as any) || undefined}
-          academicYear={config.academicYear || "2025/26"}
+          academicYear={activeYear}
           eligibleTabs={config.eligibleTabs || []}
           updateUrl={config.updateUrl || ""}
           addUrl={config.addUrl || ""}
@@ -849,7 +887,7 @@ export const BridgeApp: React.FC<{ config: StsBridgeConfig }> = ({ config }) => 
           subjects={(config.subjects as any) || []}
           acorns={config.acorns || []}
           teachers={(config.teachers as any) || []}
-          academicYear={config.academicYear || "2025/26"}
+          academicYear={activeYear}
           openForm={!!config.openForm}
           projectId={config.projectId ?? null}
           initialProject={config.initialProject}
@@ -870,7 +908,7 @@ export const BridgeApp: React.FC<{ config: StsBridgeConfig }> = ({ config }) => 
           projectTitle={config.projectTitle || ""}
           form={config.form || ""}
           targetForms={(config.targetForms as any) || []}
-          academicYear={config.academicYear || "2025/26"}
+          academicYear={activeYear}
           groups={config.groups || []}
           eligibleTabs={config.eligibleTabs || []}
           assignedIds={config.assignedIds || []}
@@ -888,7 +926,7 @@ export const BridgeApp: React.FC<{ config: StsBridgeConfig }> = ({ config }) => 
     case "role-anchoring":
       return wrap(nav || "role-anchoring", (
         <Screen_RoleAnchoring
-          academicYear={config.academicYear || "2025/26"}
+          academicYear={activeYear}
           initialGroupId={(config as any).initialGroupId ?? null}
           initialPayload={(config as any).initialPayload ?? null}
           listUrl={(config as any).listUrl || "/api/pbl/role-anchoring"}
@@ -908,6 +946,8 @@ export const BridgeApp: React.FC<{ config: StsBridgeConfig }> = ({ config }) => 
       return wrap(nav || "activities", (
         <Frame03_ActivityTable
           activities={config.activities as any}
+          academicYear={activeYear}
+          academicYears={config.academicYears}
           createUrl={config.createUrl || "/activities/create"}
           editUrlBase={config.editUrlBase || "/activities/edit"}
           scanUrl={config.scanUrl || "/api/attendance/scan"}
@@ -923,6 +963,8 @@ export const BridgeApp: React.FC<{ config: StsBridgeConfig }> = ({ config }) => 
           academicYears={config.academicYears}
           targetForms={config.targetForms}
           achievementLevels={config.achievementLevels || []}
+          activityTagOptions={(config as any).activityTagOptions}
+          departmentOptions={(config as any).departmentOptions}
           enrollmentCount={config.enrollmentCount ?? 0}
           walkInCount={config.walkInCount ?? 0}
           walkInsUrl={config.walkInsUrl || ""}
@@ -986,6 +1028,7 @@ export const BridgeApp: React.FC<{ config: StsBridgeConfig }> = ({ config }) => 
           totalCount={config.totalCount ?? 0}
           saveUrl={config.saveUrl || ""}
           rosterLoadUrl={(config as any).rosterLoadUrl || ""}
+          exportUrl={(config as any).exportUrl || ""}
           editUrl={config.editUrl || "/activities"}
           rosterUrl={config.rosterUrl || ""}
           listUrl={config.listUrl || "/activities"}
@@ -1128,6 +1171,8 @@ export const BridgeApp: React.FC<{ config: StsBridgeConfig }> = ({ config }) => 
       return wrap(nav || "talent-filter", (
         <Screen_TalentFilter
           studentsUrl={config.studentsUrl || "/api/talent-pool/students"}
+          academicYear={activeYear}
+          academicYears={config.academicYears}
         />
       ));
 
@@ -1211,6 +1256,28 @@ export const BridgeApp: React.FC<{ config: StsBridgeConfig }> = ({ config }) => 
         />,
       );
 
+    case "activity-categories":
+      return wrap(
+        nav || "activity-categories",
+        <Screen_ActivityCategories
+          initialItems={(config as any).items || []}
+          apiUrl={(config as any).apiUrl || "/api/settings/activity-categories"}
+          csrfName={config.csrfName}
+          csrfHash={config.csrfHash}
+        />,
+      );
+
+    case "departments":
+      return wrap(
+        nav || "departments",
+        <Screen_Departments
+          initialItems={(config as any).items || []}
+          apiUrl={(config as any).apiUrl || "/api/settings/departments"}
+          csrfName={config.csrfName}
+          csrfHash={config.csrfHash}
+        />,
+      );
+
     case "acorn-engine":
       return wrap(nav || "acorn-engine", (
         <Screen_AcornEngine
@@ -1275,6 +1342,8 @@ export const BridgeApp: React.FC<{ config: StsBridgeConfig }> = ({ config }) => 
             "acorn-engine": "/admin/acorn-engine",
             "tier-mapping": "/teacher/tiers",
             "conduct-types": "/teacher/conduct-types",
+            "activity-categories": "/teacher/activity-categories",
+            "departments": "/teacher/departments",
             "roles-positions": "/teacher/roles",
             "data-import": "/roster",
             "api-docs": "/api/docs",

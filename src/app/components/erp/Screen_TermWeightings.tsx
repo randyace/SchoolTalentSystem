@@ -2,6 +2,7 @@
 // Screen_TermWeightings — EDB 測考評分比重 matrix (Panel Head)
 // Overall T1/T2 + Daily / Midterm / Exam breakdown; Daily lists assessment items
 // ─────────────────────────────────────────────────────────────────────────────
+import { parseJsonResponse } from "./safeJson";
 import React, { useEffect, useState } from "react";
 import { ERP } from "./erpTokens";
 import { Save, AlertCircle, Check, RefreshCw } from "lucide-react";
@@ -84,7 +85,7 @@ export const Screen_TermWeightings: React.FC<Props> = ({
       });
       if (frm) qs.set("form", frm);
       const res = await fetch(`${matrixUrl}?${qs}`, { credentials: "same-origin", headers: { Accept: "application/json" } });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (json?.ok && json.matrix) setMatrix(json.matrix);
     } catch {
       setErr("無法載入比重矩陣");
@@ -150,7 +151,7 @@ export const Screen_TermWeightings: React.FC<Props> = ({
           daily_items: matrix.daily_items,
         }),
       });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (!json?.ok) {
         setErr(json?.message || "儲存失敗");
         return;

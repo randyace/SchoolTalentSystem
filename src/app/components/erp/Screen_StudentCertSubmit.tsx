@@ -2,6 +2,7 @@
 // Screen: 學生證書自助上載 — Student Certificate Self-Upload Portal
 // Used standalone (/student-portal) and as modal inside 1.A.3 / 1.D.4
 // ─────────────────────────────────────────────────────────────────────────────
+import { parseJsonResponse, parseJsonOrFallback } from "./safeJson";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Upload, X, CheckCircle2, Clock, XCircle, RefreshCw,
@@ -62,7 +63,7 @@ async function postJson(url: string, body: Record<string, unknown>, csrfName?: s
     body: JSON.stringify(payload),
   });
   try {
-    return await res.json();
+    return await parseJsonResponse(res);
   } catch {
     return { ok: res.ok, message: res.ok ? "OK" : "Request failed" };
   }
@@ -118,7 +119,7 @@ export const Screen_StudentCertSubmit: React.FC<{
     try {
       const url = `${studentsSearchUrl}?q=${encodeURIComponent(q || "")}`;
       const res = await fetch(url, { headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" } });
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       const rows = Array.isArray(data?.results) ? data.results
         : Array.isArray(data?.students) ? data.students
           : Array.isArray(data) ? data : [];
@@ -143,7 +144,7 @@ export const Screen_StudentCertSubmit: React.FC<{
       const res = await fetch(`${mySubmissionsUrl}?student_id=${sid}`, {
         headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
       });
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       const items = Array.isArray(data?.items) ? data.items : [];
       setHistory(items.map((it: any) => ({
         id: String(it.id),
@@ -225,7 +226,7 @@ export const Screen_StudentCertSubmit: React.FC<{
           headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
           body: fd,
         });
-        result = await res.json().catch(() => ({ ok: res.ok }));
+        result = await parseJsonOrFallback(res, ({ ok: res.ok }));
       } else {
         result = await postJson(submitUrl, {
           student_id: studentId,

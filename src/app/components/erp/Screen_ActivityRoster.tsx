@@ -1,6 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Activity Roster — Smart Import + Form/Class checkbox grid + enrolled list
 // ─────────────────────────────────────────────────────────────────────────────
+import { parseJsonOrFallback } from "./safeJson";
 import React, { useMemo, useState } from "react";
 import { ArrowLeft, Check, ClipboardPaste, Layers, Link2, Save, Trash2, Upload, Users, Zap } from "lucide-react";
 import { ERP } from "./erpTokens";
@@ -158,7 +159,7 @@ export const Screen_ActivityRoster: React.FC<{
         headers: { Accept: "application/json" },
         body: fd,
       });
-      const json = await res.json().catch(() => ({}));
+      const json = await parseJsonOrFallback(res, {});
       if (!res.ok || json.ok === false) {
         patchPerf(id, { saving: false, msg: json.message || "儲存失敗" });
         return;

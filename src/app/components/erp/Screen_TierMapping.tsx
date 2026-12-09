@@ -2,6 +2,7 @@
 // Screen: 成就級別管理 — Tier Mapping Configuration
 // Frame: 系統設定 > 成就級別管理 (1.G.1)
 // ─────────────────────────────────────────────────────────────────────────────
+import { parseJsonResponse, parseJsonOrFallback } from "./safeJson";
 import React, { useState, useEffect, useCallback } from "react";
 import { ERP } from "./erpTokens";
 import {
@@ -647,7 +648,7 @@ export const Screen_TierMapping: React.FC<ScreenTierMappingProps> = ({
         credentials: "same-origin",
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       const rows = Array.isArray(json?.data) ? json.data.map(mapApiTier) : [];
       setTiers(rows);
       // Do not auto-select on initial load — drawer opens only via Edit / Add
@@ -694,7 +695,7 @@ export const Screen_TierMapping: React.FC<ScreenTierMappingProps> = ({
         credentials: "same-origin",
         body: JSON.stringify(body),
       });
-      const json = await res.json().catch(() => ({}));
+      const json = await parseJsonOrFallback(res, {});
       if (!res.ok || json?.ok === false) {
         throw new Error(String(json?.message || `儲存失敗 (HTTP ${res.status})`));
       }
@@ -716,7 +717,7 @@ export const Screen_TierMapping: React.FC<ScreenTierMappingProps> = ({
         headers: apiHeaders(csrfHash),
         credentials: "same-origin",
       });
-      const json = await res.json().catch(() => ({}));
+      const json = await parseJsonOrFallback(res, {});
       if (!res.ok || json?.ok === false) {
         throw new Error(String(json?.message || "狀態切換失敗"));
       }
@@ -730,8 +731,8 @@ export const Screen_TierMapping: React.FC<ScreenTierMappingProps> = ({
   return (
     <div style={{
       display: "flex",
-      height: isMobile ? "auto" : "100%",
-      overflow: isMobile ? "visible" : "hidden",
+      height: "auto",
+      overflow: "visible",
       background: C.pageBg,
       fontFamily: F,
     }}>
@@ -740,7 +741,7 @@ export const Screen_TierMapping: React.FC<ScreenTierMappingProps> = ({
       {/* ── LEFT: Main content ────────────────────────────────────────────── */}
       <div style={{
         flex: 1, display: "flex", flexDirection: "column",
-        overflow: isMobile ? "visible" : "hidden", minWidth: 0,
+        overflow: "visible", minWidth: 0,
       }}>
 
         {/* Page header */}

@@ -1,3 +1,4 @@
+import { parseJsonResponse } from "./safeJson";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Search, Upload, Sparkles, Download, Archive, Share2, Eye,
@@ -126,7 +127,7 @@ export const Screen_ExemplarLibrary: React.FC<{
         q, source_type: sourceType, subject, form_level: formLevel, sort, per_page: "50",
       });
       const res = await fetch(`${listUrl}?${params}`, { credentials: "same-origin" });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (json?.ok && json.data) setPayload(json.data);
     } catch {
       setToast("載入失敗");
@@ -170,7 +171,7 @@ export const Screen_ExemplarLibrary: React.FC<{
         URL.revokeObjectURL(url);
         setToast("已匯出 CSV");
       } else {
-        const json = await res.json();
+        const json = await parseJsonResponse(res);
         if (!json?.ok) throw new Error(json?.message || "操作失敗");
         setToast(json.message);
         setSelected(new Set());
@@ -192,7 +193,7 @@ export const Screen_ExemplarLibrary: React.FC<{
         headers: csrfHeaders(csrfName, csrfHash),
         body: "{}",
       });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (!json?.ok) throw new Error(json?.message || "同步失敗");
       setToast(json.message);
       await reload();
@@ -768,7 +769,7 @@ const CreateModal: React.FC<{
           source_type: "assessment",
         }),
       });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (!json?.ok) throw new Error(json?.message || "建立失敗");
       await onCreated(json.message);
     } catch (e) {

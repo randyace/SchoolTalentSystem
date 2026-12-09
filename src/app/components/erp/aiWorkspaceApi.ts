@@ -1,3 +1,4 @@
+import { parseJsonResponse, parseJsonOrFallback } from "./safeJson";
 /** Shared types + fetch helpers for AI Copywriting Workspace (Chunk 2). */
 
 export type OutputType = "letter" | "comment" | "promo";
@@ -162,7 +163,7 @@ export async function fetchAiMetadata(url: string): Promise<AiMetadataGrouped> {
     credentials: "same-origin",
   });
   if (!res.ok) throw new Error(`ai-metadata HTTP ${res.status}`);
-  const data = await res.json();
+  const data = await parseJsonResponse(res);
   const opts = data.options || {};
   return {
     scenario: mapMetadataList(data.scenario ?? opts.scenario),
@@ -188,7 +189,7 @@ export async function createAiMetadata(
     headers: jsonHeaders(csrfName, csrfHash),
     body: JSON.stringify(body),
   });
-  const data = await res.json().catch(() => ({}));
+  const data = await parseJsonOrFallback(res, {});
   if (!res.ok || !data.ok || !data.option) {
     throw new Error(data.message || `ai-metadata create HTTP ${res.status}`);
   }
@@ -215,7 +216,7 @@ export async function deleteAiMetadata(
     credentials: "same-origin",
     headers: jsonHeaders(csrfName, csrfHash),
   });
-  const data = await res.json().catch(() => ({}));
+  const data = await parseJsonOrFallback(res, {});
   if (!res.ok || !data.ok) {
     throw new Error(data.message || `ai-metadata delete HTTP ${res.status}`);
   }
@@ -275,7 +276,7 @@ export async function fetchDocuments(url: string): Promise<{
     credentials: "same-origin",
   });
   if (!res.ok) throw new Error(`documents HTTP ${res.status}`);
-  const data = await res.json();
+  const data = await parseJsonResponse(res);
   const docs = Array.isArray(data.documents) ? data.documents : [];
   const documents: GenRecord[] = docs.map((d: Record<string, unknown>) => {
     const docType = String(d.doc_type || "recommendation") as WorkspaceDocType;
@@ -322,7 +323,7 @@ export async function deleteDocument(
     credentials: "same-origin",
     headers: jsonHeaders(csrfName, csrfHash),
   });
-  const data = await res.json().catch(() => ({}));
+  const data = await parseJsonOrFallback(res, {});
   if (!res.ok || !data.ok) {
     throw new Error(data.message || `delete HTTP ${res.status}`);
   }
@@ -353,7 +354,7 @@ export async function fetchDocumentDetail(
     credentials: "same-origin",
   });
   if (!res.ok) throw new Error(`document HTTP ${res.status}`);
-  const data = await res.json();
+  const data = await parseJsonResponse(res);
   return {
     document: data.document || {},
     versions: Array.isArray(data.versions) ? data.versions : [],
@@ -377,7 +378,7 @@ export async function fetchStudentContext(
     credentials: "same-origin",
   });
   if (!res.ok) throw new Error(`student-context HTTP ${res.status}`);
-  const data = await res.json();
+  const data = await parseJsonResponse(res);
   return (
     data.context || {
       student: null,
@@ -399,7 +400,7 @@ export async function searchStudents(
     credentials: "same-origin",
   });
   if (!res.ok) return [];
-  const data = await res.json();
+  const data = await parseJsonResponse(res);
   return Array.isArray(data.results) ? data.results : [];
 }
 

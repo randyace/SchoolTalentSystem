@@ -2,6 +2,7 @@
 // Screen_SystemUserList.tsx — System User Management list (Chunk 2)
 // KPI cards + smart search/filters + data-dense action table
 // ─────────────────────────────────────────────────────────────────────────────
+import { parseJsonResponse, parseJsonOrFallback } from "./safeJson";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ERP } from "./erpTokens";
 import {
@@ -189,7 +190,7 @@ export function Screen_SystemUserList({
         headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (!data.ok && data.status !== "success") {
         throw new Error(data.message || "載入失敗");
       }
@@ -262,7 +263,7 @@ export function Screen_SystemUserList({
           send_invite: true,
         }),
       });
-      const json = await res.json().catch(() => ({}));
+      const json = await parseJsonOrFallback(res, {});
       if (!res.ok || (!json?.ok && !json?.success)) {
         if (json?.errors && typeof json.errors === "object") {
           setFormErrors(json.errors as Record<string, string>);
@@ -318,7 +319,7 @@ export function Screen_SystemUserList({
 
   return (
     <div style={{
-      display: "flex", flexDirection: "column", height: "100%", overflow: "hidden",
+      display: "flex", flexDirection: "column", height: "auto", overflow: "visible",
       background: ERP.colors.pageBg, fontFamily: F,
     }}>
       {/* Header */}

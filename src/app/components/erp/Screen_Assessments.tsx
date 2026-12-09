@@ -2,6 +2,7 @@
 // Screen 1.C.2  評估項目管理 / Assessment Management
 // List: Subjects-style header + card table. Create/Edit: full-page form.
 // ─────────────────────────────────────────────────────────────────────────────
+import { parseJsonResponse } from "./safeJson";
 import React, { useMemo, useState } from "react";
 import { ERP, type AcornTagKey } from "./erpTokens";
 import { AcornBinding, normalizeAcornTagKeys } from "./AcornBinding";
@@ -123,8 +124,8 @@ const AssessmentListPage: React.FC<AssessmentsScreenProps> = ({
     { value: "T2", label: "下學期 Term 2" },
   ],
   forms = ["F1", "F2", "F3", "F4", "F5", "F6"],
-  academicYear = "2025/26",
-  academicYears = ["2025/26"],
+  academicYear = "2026/27",
+  academicYears = ["2026/27", "2025/26", "2024/25", "2023/24"],
   deleteUrl = "/assessments/delete",
   createUrl = "/assessments/create",
   editUrlBase = "/assessments/edit",
@@ -166,7 +167,7 @@ const AssessmentListPage: React.FC<AssessmentsScreenProps> = ({
         credentials: "same-origin",
         headers: { Accept: "application/json" },
       });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (json?.ok) {
         setRows(prev => prev.filter(r => r.id !== row.id));
         setMsg(json.message || "已刪除");
@@ -180,7 +181,7 @@ const AssessmentListPage: React.FC<AssessmentsScreenProps> = ({
   };
 
   return (
-    <div style={{ display: "flex", height: "100%", overflow: "hidden", background: ERP.colors.pageBg, fontFamily: F, flexDirection: "column" }}>
+    <div style={{ display: "flex", height: "auto", overflow: "visible", background: ERP.colors.pageBg, fontFamily: F, flexDirection: "column" }}>
       <div style={{ padding: "20px 24px 14px", flexShrink: 0, borderBottom: `1px solid ${ERP.colors.border}`, background: ERP.colors.surface }}>
         <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 14, flexWrap: "wrap", gap: 10 }}>
           <div>
@@ -331,8 +332,8 @@ const AssessmentFormPage: React.FC<AssessmentsScreenProps> = ({
     { value: "T2", label: "下學期 Term 2 (T2)" },
   ],
   forms = ["F1", "F2", "F3", "F4", "F5", "F6"],
-  academicYear = "2025/26",
-  academicYears = ["2025/26"],
+  academicYear = "2026/27",
+  academicYears = ["2026/27", "2025/26", "2024/25", "2023/24"],
   assessmentId = null,
   initialAssessment = null,
   storeUrl = "/assessments/store",
@@ -420,7 +421,7 @@ const AssessmentFormPage: React.FC<AssessmentsScreenProps> = ({
           nature: isRegular ? "regular" : "one_off",
         }),
       });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (!json?.ok && !json?.success) {
         setErr(json?.message || "儲存失敗");
         return;

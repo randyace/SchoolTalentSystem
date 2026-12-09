@@ -2,6 +2,7 @@
 // Screen_BatchOCR — 證書批次上傳與審核 (Batch Certificate Upload & Review)
 // ERP v3.0 · zh-HK / EN bilingual
 // ─────────────────────────────────────────────────────────────────────────────
+import { parseJsonResponse, parseJsonOrFallback } from "./safeJson";
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import {
   Sparkles, CheckCircle2, Star, User, Search, Trash2,
@@ -1150,7 +1151,7 @@ export const Screen_BatchOCR: React.FC<ScreenBatchOCRProps> = ({
           },
         });
         if (!res.ok) return;
-        const json = await res.json().catch(() => null);
+        const json = await parseJsonOrFallback(res, null);
         if (cancelled || !json || json.status !== "success") return;
         const pending = Number(json.global_pending_tasks ?? 0);
         const processing = Number(
@@ -1194,8 +1195,8 @@ export const Screen_BatchOCR: React.FC<ScreenBatchOCRProps> = ({
           fetch(environmentLevelsUrl, { headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" } }),
           fetch(tierRolesUrl, { headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" } }),
         ]);
-        const envJson = envRes.ok ? await envRes.json() : { results: [] };
-        const tierJson = tierRes.ok ? await tierRes.json() : { results: [] };
+        const envJson = envRes.ok ? await parseJsonResponse(envRes) : { results: [] };
+        const tierJson = tierRes.ok ? await parseJsonResponse(tierRes) : { results: [] };
         if (cancelled) return;
         setEnvOptions((envJson.results || []).map((r: any) => ({
           id: Number(r.id || 0),
@@ -1412,14 +1413,14 @@ export const Screen_BatchOCR: React.FC<ScreenBatchOCRProps> = ({
         const res = await fetch(`${searchStudentsUrl}?q=${encodeURIComponent(q)}`, {
           headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
         });
-        const json = await res.json();
+        const json = await parseJsonResponse(res);
         let hits = (json.results || []).map(mapStudentHit) as StudentHit[];
         // If class-qualified search returned nothing, retry with name only
         if (hits.length === 0 && extractedClass) {
           const res2 = await fetch(`${searchStudentsUrl}?q=${encodeURIComponent(name)}`, {
             headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
           });
-          const json2 = await res2.json();
+          const json2 = await parseJsonResponse(res2);
           hits = (json2.results || []).map(mapStudentHit);
         }
         pendingHits = hits;
@@ -1629,10 +1630,10 @@ export const Screen_BatchOCR: React.FC<ScreenBatchOCRProps> = ({
       }
       if (exTimer) window.clearTimeout(exTimer);
       if (exRes.status === 504 || exRes.status === 502 || exRes.status === 524 || exRes.status === 429) {
-        const errJson = await exRes.json().catch(() => ({}));
+        const errJson = await parseJsonOrFallback(exRes, {});
         throw new Error(String(errJson.message || gatewayTimeoutMsg));
       }
-      const exJson = await exRes.json().catch(() => ({}));
+      const exJson = await parseJsonOrFallback(exRes, {});
       if (exRes.status === 413) {
         throw new Error(
           String(exJson.message || "檔案過大 (超過 4MB) 且自動壓縮失敗，請手動壓縮後再上載。")
@@ -2076,7 +2077,7 @@ export const Screen_BatchOCR: React.FC<ScreenBatchOCRProps> = ({
         throw new Error(gatewayTimeoutMsg);
       }
       if (upRes.status === 413 || upRes.status === 400) {
-        const errJson = await upRes.json().catch(() => ({}));
+        const errJson = await parseJsonOrFallback(upRes, {});
         throw new Error(String(
           errJson.message
           || (upRes.status === 413
@@ -2084,7 +2085,7 @@ export const Screen_BatchOCR: React.FC<ScreenBatchOCRProps> = ({
             : "上傳失敗"),
         ));
       }
-      const upJson = await upRes.json().catch(() => ({}));
+      const upJson = await parseJsonOrFallback(upRes, {});
       if (!upRes.ok || upJson.ok === false || upJson.status === "error") {
         throw new Error(upJson.message || `上傳失敗 (${upRes.status})`);
       }
@@ -2467,7 +2468,7 @@ export const Screen_BatchOCR: React.FC<ScreenBatchOCRProps> = ({
           headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
         });
         if (!res.ok) throw new Error("搜尋失敗");
-        const json = await res.json();
+        const json = await parseJsonResponse(res);
         const hits = (json.results || []).map(mapStudentHit);
         patchStudentUi(itemId, {
           hits,
@@ -2586,7 +2587,7 @@ export const Screen_BatchOCR: React.FC<ScreenBatchOCRProps> = ({
             event_date: form.date,
           }),
         });
-        const json = await res.json();
+        const json = await parseJsonResponse(res);
         if (!res.ok || !json.ok) throw new Error(json.message || "儲存失敗");
         setDynCerts(prev => prev.map((c, i) => i === activeIdx ? {
           ...c,
@@ -2661,10 +2662,10 @@ export const Screen_BatchOCR: React.FC<ScreenBatchOCRProps> = ({
   return (
     <div style={{
       display: "flex", flexDirection: "column",
-      height: isMobile ? "auto" : "calc(100vh - 56px)",
+      height: "auto",
       minHeight: isMobile ? "100%" : undefined,
       fontFamily: F, background: C.pageBg,
-      overflow: isMobile ? "visible" : "hidden",
+      overflow: "visible",
     }}>
 
       {/* ── Page Header ── */}
@@ -2922,7 +2923,7 @@ export const Screen_BatchOCR: React.FC<ScreenBatchOCRProps> = ({
         flex: isMobile ? "none" : 1,
         display: "flex",
         flexDirection: isMobile ? "column" : "row",
-        overflow: isMobile ? "visible" : "hidden",
+        overflow: "visible",
       }}>
 
         {/* ════ LEFT PANE (45%) ════ */}
@@ -2935,7 +2936,7 @@ export const Screen_BatchOCR: React.FC<ScreenBatchOCRProps> = ({
           borderRight: isMobile ? "none" : `1px solid ${C.border}`,
           borderBottom: isMobile ? `1px solid ${C.border}` : "none",
           background: C.surface,
-          overflow: isMobile ? "visible" : "hidden",
+          overflow: "visible",
         }}>
           {/* Left header */}
           <div style={{
@@ -3103,7 +3104,7 @@ export const Screen_BatchOCR: React.FC<ScreenBatchOCRProps> = ({
           {/* Certificate Preview + Confidence — 1 pane per item (show/hide) */}
           <div style={{
             flex: isMobile ? "none" : 1,
-            overflowY: isMobile ? "visible" : "auto",
+            overflowY: "visible",
             overflowX: "hidden",
             padding: isMobile ? "12px 16px" : "16px 20px",
             display: "flex", flexDirection: "column", gap: 12,

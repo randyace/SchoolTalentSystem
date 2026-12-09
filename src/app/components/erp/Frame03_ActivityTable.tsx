@@ -107,7 +107,7 @@ const ACTIVITIES: Activity[] = [
 
 const CATEGORIES = ["全部類別", "比賽", "體育", "文藝", "學術", "服務"];
 const EDIT_CATEGORIES = ["比賽", "體育", "文藝", "學術", "服務"];
-const YEARS = ["2025/26", "2024/25", "2023/24"];
+const YEARS = ["全部學年", "2026/27", "2025/26", "2024/25", "2023/24"];
 const STATUSES: { key: StatusKey; label: string }[] = [
   { key: "active",    label: "進行中" },
   { key: "planning",  label: "籌備中" },
@@ -116,12 +116,12 @@ const STATUSES: { key: StatusKey; label: string }[] = [
 ];
 const ALL_ACORN_TAGS: AcornTagKey[] = ["德育", "智育", "體育", "群育", "美育", "靈育"];
 const LEVEL_OPTIONS: { code: LevelCode; label: string; sub: string }[] = [
-  { code: "L4", label: "L4", sub: "國際 / 全港" },
-  { code: "L3", label: "L3", sub: "校際"       },
-  { code: "L2", label: "L2", sub: "全校"       },
-  { code: "L1", label: "L1", sub: "班級 / 學會" },
+  { code: "L4", label: "L4", sub: "國際 / 全港 / 境外 / 內地" },
+  { code: "L3", label: "L3", sub: "校際 / 區際 / 地域" },
+  { code: "L2", label: "L2", sub: "全校" },
+  { code: "L1", label: "L1", sub: "班級 / 學會 / 校隊" },
 ];
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 15;
 
 /* Student pool for paste/search — empty until live roster is wired. Never seed Figma mocks. */
 const MOCK_STUDENTS: Array<{
@@ -490,12 +490,16 @@ const WeightMatrix: React.FC<{
 /* ── Main Export ─────────────────────────────────────────────────────────── */
 export const Frame03_ActivityTable: React.FC<{
   activities?: Activity[];
+  academicYear?: string;
+  academicYears?: string[];
   createUrl?: string;
   editUrlBase?: string;
   scanUrl?: string;
   schedulesUrlBase?: string;
 }> = ({
   activities,
+  academicYear,
+  academicYears,
   createUrl = "/activities/create",
   editUrlBase = "/activities/edit",
   scanUrl = "/api/attendance/scan",
@@ -504,8 +508,29 @@ export const Frame03_ActivityTable: React.FC<{
   // DB/bridge is SSOT — never seed Figma ACTIVITIES mock catalog.
   const catalog = Array.isArray(activities) ? activities : [];
 
+  const yearOptions = React.useMemo(() => {
+    const set = new Set<string>(["全部學年"]);
+    (academicYears && academicYears.length ? academicYears : YEARS.slice(1)).forEach(y => {
+      if (y && y !== "全部學年") set.add(y);
+    });
+    catalog.forEach(a => {
+      if (a.academic_year) set.add(a.academic_year);
+    });
+    return Array.from(set);
+  }, [academicYears, catalog]);
+
+  const initialYear = React.useMemo(() => {
+    if (academicYear && catalog.some(a => a.academic_year === academicYear)) {
+      return academicYear;
+    }
+    if (catalog.length > 0 && catalog[0].academic_year) {
+      return "全部學年";
+    }
+    return academicYear || yearOptions[1] || "2025/26";
+  }, [academicYear, catalog, yearOptions]);
+
   const [search, setSearch]                   = useState("");
-  const [year, setYear]                       = useState(YEARS[0]);
+  const [year, setYear]                       = useState(initialYear);
   const [category, setCategory]               = useState(CATEGORIES[0]);
   const [page, setPage]                       = useState(1);
   const [selectedIds, setSelectedIds]         = useState<Set<string>>(new Set());
@@ -561,9 +586,9 @@ export const Frame03_ActivityTable: React.FC<{
   });
 
   const filtered = catalog.filter((a) => {
-    if (search && !a.name.includes(search) && !a.nameEn.toLowerCase().includes(search.toLowerCase())) return false;
+    if (search && !a.name.toLowerCase().includes(search.toLowerCase()) && !a.nameEn.toLowerCase().includes(search.toLowerCase())) return false;
     if (category !== CATEGORIES[0] && a.category !== category) return false;
-    if (a.academic_year && a.academic_year !== year) return false;
+    if (year !== "全部學年" && a.academic_year && a.academic_year !== year) return false;
     return true;
   });
   const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -685,15 +710,13 @@ export const Frame03_ActivityTable: React.FC<{
     <>
     <div style={{
       position: "relative", fontFamily: ERP.font.family,
-      height: isMobile ? "auto" : "100%",
-      minHeight: isMobile ? "100%" : undefined,
-      overflow: isMobile ? "visible" : "hidden",
+      minHeight: "100%",
     }}>
 
       {/* ── Main content area ─────────────────────────────────────────────── */}
       <div style={{
         padding: isMobile ? "16px" : `${ERP.layout.contentPad}px`,
-        paddingBottom: isMobile && selectedIds.size > 0 ? "96px" : undefined,
+        paddingBottom: isMobile && selectedIds.size > 0 ? "96px" : "48px",
         minHeight: "100%",
       }}>
 
@@ -807,7 +830,7 @@ export const Frame03_ActivityTable: React.FC<{
             </div>
             {!isMobile && (
               <>
-                <FilterSelect value={year}     onChange={setYear}     options={YEARS}       width={120} />
+                <FilterSelect value={year}     onChange={(v) => { setYear(v); setPage(1); }} options={yearOptions} width={120} />
                 <FilterSelect value={category} onChange={(v) => { setCategory(v); setPage(1); }} options={CATEGORIES} width={140} />
                 <button style={{
                   display: "flex", alignItems: "center", gap: "5px", padding: "7px 12px",
@@ -826,7 +849,7 @@ export const Frame03_ActivityTable: React.FC<{
           {/* Mobile filter dropdowns */}
           {isMobile && (
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
-              <FilterSelect value={year}     onChange={setYear}     options={YEARS}       width="100%" />
+              <FilterSelect value={year}     onChange={(v) => { setYear(v); setPage(1); }} options={yearOptions} width="100%" />
               <FilterSelect value={category} onChange={(v) => { setCategory(v); setPage(1); }} options={CATEGORIES} width="100%" />
             </div>
           )}
@@ -985,7 +1008,7 @@ export const Frame03_ActivityTable: React.FC<{
                   <TH width="25%">活動名稱</TH>
                   <TH width="9%">負責教師</TH>
                   <TH width="14%">連結級別</TH>
-                  <TH width="20%"><span title="ACORN 六維能力屬性標籤">ACORN 屬性標籤</span></TH>
+                  <TH width="20%"><span title="六育（德智體群美靈）預設維度標籤">六育屬性標籤</span></TH>
                   <TH width="10%" align="center">狀態</TH>
                   <TH width="9%">開始日期</TH>
                   <TH width="13%" align="center">操作</TH>

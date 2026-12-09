@@ -1,3 +1,4 @@
+import { parseJsonOrFallback } from "./safeJson";
 /** API helpers for AI Data Assistant (GB10 NL→SQL). */
 
 export type AssistantSession = {
@@ -48,7 +49,7 @@ function jsonHeaders(csrfName?: string, csrfHash?: string): HeadersInit {
 
 export async function fetchSessions(url: string): Promise<AssistantSession[]> {
   const res = await fetch(url, { credentials: "same-origin", headers: { Accept: "application/json" } });
-  const data = await res.json().catch(() => ({}));
+  const data = await parseJsonOrFallback(res, {});
   if (!res.ok || !data.ok) throw new Error(data.message || `sessions HTTP ${res.status}`);
   return (data.sessions || []) as AssistantSession[];
 }
@@ -62,7 +63,7 @@ export async function fetchSessionDetail(
     credentials: "same-origin",
     headers: { Accept: "application/json" },
   });
-  const data = await res.json().catch(() => ({}));
+  const data = await parseJsonOrFallback(res, {});
   if (!res.ok || !data.ok) throw new Error(data.message || `session HTTP ${res.status}`);
   return { session: data.session, messages: data.messages || [] };
 }
@@ -78,7 +79,7 @@ export async function createSession(
     headers: jsonHeaders(csrfName, csrfHash),
     body: "{}",
   });
-  const data = await res.json().catch(() => ({}));
+  const data = await parseJsonOrFallback(res, {});
   if (!res.ok || !data.ok) throw new Error(data.message || `create HTTP ${res.status}`);
   return data.session as AssistantSession;
 }
@@ -111,7 +112,7 @@ export async function uploadChatContext(
     headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
     body: fd,
   });
-  const data = await res.json().catch(() => ({}));
+  const data = await parseJsonOrFallback(res, {});
   if (!res.ok || !data.ok) {
     throw new Error(data.message || `upload-context HTTP ${res.status}`);
   }
@@ -150,7 +151,7 @@ export async function sendPrompt(
     headers: jsonHeaders(csrfName, csrfHash),
     body: JSON.stringify(body),
   });
-  const data = await res.json().catch(() => ({}));
+  const data = await parseJsonOrFallback(res, {});
   if (!res.ok || !data.ok) throw new Error(data.message || `send HTTP ${res.status}`);
   return data;
 }
@@ -168,7 +169,7 @@ export async function archiveSession(
     headers: jsonHeaders(csrfName, csrfHash),
     body: "{}",
   });
-  const data = await res.json().catch(() => ({}));
+  const data = await parseJsonOrFallback(res, {});
   if (!res.ok || !data.ok) throw new Error(data.message || "archive failed");
 }
 
@@ -185,7 +186,7 @@ export async function pinSession(
     headers: jsonHeaders(csrfName, csrfHash),
     body: "{}",
   });
-  const data = await res.json().catch(() => ({}));
+  const data = await parseJsonOrFallback(res, {});
   if (!res.ok || !data.ok) throw new Error(data.message || "pin failed");
   return Boolean(data.is_pinned);
 }
@@ -205,7 +206,7 @@ export async function importSessionPackage(
     headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
     body: fd,
   });
-  const data = await res.json().catch(() => ({}));
+  const data = await parseJsonOrFallback(res, {});
   if (!res.ok || !data.ok) throw new Error(data.message || "import failed");
   return { session: data.session, messages: data.messages || [] };
 }

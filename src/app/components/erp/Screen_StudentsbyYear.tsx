@@ -11,7 +11,7 @@ import {
   Clock, User, Users, BookOpen, Shield, ShieldOff,
   X, ClipboardList, MoreHorizontal, FolderPlus, Trophy,
   Sparkles, SlidersHorizontal, Upload, CloudUpload,
-  FileSpreadsheet, FileWarning, ExternalLink, Info, UserPlus,
+  FileSpreadsheet, FileWarning, ExternalLink, Info, UserPlus, QrCode,
 } from "lucide-react";
 import { PendingProfileBadge, isPendingProfile } from "./PendingProfileBadge";
 
@@ -253,7 +253,7 @@ const TH: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 // ── Contextual Import Modal ───────────────────────────────────────────────────
 type ImportStep = "idle" | "validating" | "validated";
 
-const ImportModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+const ImportModal: React.FC<{ onClose: () => void; academicYear?: string }> = ({ onClose, academicYear = "2026/27" }) => {
   const F = DS.font;
   const [dragOver,   setDragOver]   = useState(false);
   const [step,       setStep]       = useState<ImportStep>("validated"); // pre-show validation state
@@ -305,7 +305,7 @@ const ImportModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 大量匯入學生資料
               </div>
               <div style={{ fontSize:11.5, color:"#94A3B8", marginTop:2 }}>
-                Bulk Import Students · 年度學生名冊 2025/26
+                Bulk Import Students · 年度學生名冊 {academicYear}
               </div>
             </div>
           </div>
@@ -488,7 +488,7 @@ const ImportModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between",
           padding:"14px 24px", borderTop:"1px solid #F1F5F9", background:"#F8FAFC" }}>
           <span style={{ fontSize:11, color:"#94A3B8", fontFamily:F }}>
-            匯入後資料將寫入 2025/26 學年名冊
+            匯入後資料將寫入 {academicYear} 學年名冊
           </span>
           <div style={{ display:"flex", gap:8, alignItems:"center" }}>
             <button onClick={onClose}
@@ -613,7 +613,36 @@ export const Screen_StudentsbyYear: React.FC<Props> = ({
   });
   const [filterStatus, setFilterStatus] = useState("全部");
   const [page,         setPage]         = useState(1);
+  const [pageSize,     setPageSize]     = useState<number>(10);
+  const [qrExportBusy, setQrExportBusy] = useState(false);
   const [isMobile,     setIsMobile]     = useState(false);
+
+  const buildQrExportUrl = (onlySelected = false): string => {
+    const params = new URLSearchParams();
+    params.set("academic_year", filterAY);
+    if (onlySelected && selectedIds.size > 0) {
+      params.set("ids", Array.from(selectedIds).join(","));
+    } else {
+      if (filterForm && filterForm !== "全部") params.set("form", filterForm);
+      if (filterClass && filterClass !== "全部") params.set("class", filterClass);
+      if (filterStatus && filterStatus !== "全部") params.set("status", filterStatus);
+      if (searchQ.trim()) params.set("q", searchQ.trim());
+    }
+    return `/students/export-qr-pdf?${params.toString()}`;
+  };
+
+  const triggerQrPdfExport = (onlySelected = false) => {
+    setQrExportBusy(true);
+    const url = buildQrExportUrl(onlySelected);
+    const a = document.createElement("a");
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => setQrExportBusy(false), 1200);
+  };
 
   // Persist + server-reload when AY changes (roster is year-scoped server-side).
   const navigateYear = (ay: string) => {
@@ -703,10 +732,11 @@ export const Screen_StudentsbyYear: React.FC<Props> = ({
     });
   }, [roster, searchQ, filterForm, filterClass, filterStatus]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const effectivePageSize = pageSize <= 0 ? Math.max(1, filtered.length) : pageSize;
+  const totalPages = Math.max(1, Math.ceil(filtered.length / effectivePageSize));
   const safePage   = Math.min(page, totalPages);
-  const start      = (safePage - 1) * PAGE_SIZE;
-  const rows       = filtered.slice(start, Math.min(start + PAGE_SIZE, filtered.length));
+  const start      = (safePage - 1) * effectivePageSize;
+  const rows       = filtered.slice(start, Math.min(start + effectivePageSize, filtered.length));
 
   const totalRepeat  = roster.filter(s => s.isRepeat).length;
   const totalPending = roster.reduce((a, s) => a + s.pendingAwards, 0);
@@ -755,15 +785,13 @@ export const Screen_StudentsbyYear: React.FC<Props> = ({
   return (
     <div style={{
       fontFamily: DS.font, background: DS.g50,
-      height: isMobile ? "auto" : "100%",
-      minHeight: isMobile ? "100%" : undefined,
-      overflowY: isMobile ? "visible" : "auto",
+      minHeight: "100%",
       padding: isMobile ? `16px 16px ${selectedIds.size > 0 ? 88 : 16}px` : 28,
       boxSizing: "border-box" as const,
       display: "flex", flexDirection: "column" as const, gap: 20,
       position: "relative" as const,
     }}>
-      {showImportModal && <ImportModal onClose={() => setShowImportModal(false)} />}
+      {showImportModal && <ImportModal academicYear={filterAY} onClose={() => setShowImportModal(false)} />}
 
       {/* ═══ HEADER ══════════════════════════════════════════════════════════ */}
       <div style={{
@@ -873,14 +901,38 @@ export const Screen_StudentsbyYear: React.FC<Props> = ({
           >
             <Upload size={13} />📥 匯入名單
           </button>
-          <button style={{
-            display: "flex", alignItems: "center", gap: 6,
-            padding: "8px 16px", borderRadius: 8,
-            border: "none", background: DS.g700,
-            color: DS.white, fontSize: 12.5, fontFamily: DS.font,
-            cursor: "pointer", fontWeight: 600,
-            boxShadow: "0 1px 3px rgba(0,0,0,0.15)",
-          }}>
+          <button
+            type="button"
+            disabled={qrExportBusy || filtered.length === 0}
+            onClick={() => triggerQrPdfExport(false)}
+            title={`一次過匯出目前名冊全部 ${filtered.length} 名學生的永久二維碼 (A4 PDF)`}
+            style={{
+              display: "flex", alignItems: "center", gap: 6,
+              padding: "8px 15px", borderRadius: 8,
+              border: "none",
+              background: filtered.length > 0 ? "linear-gradient(135deg, #059669, #0D9488)" : DS.g300,
+              color: DS.white, fontSize: 12.5, fontFamily: DS.font,
+              cursor: filtered.length > 0 ? "pointer" : "not-allowed",
+              fontWeight: 700,
+              boxShadow: filtered.length > 0 ? "0 2px 6px rgba(5,150,105,0.28)" : "none",
+              opacity: qrExportBusy ? 0.75 : 1,
+            }}
+          >
+            <QrCode size={14} />
+            {qrExportBusy ? "正在生成 PDF…" : `匯出所有學生二維碼 (${filtered.length})`}
+          </button>
+          <button
+            type="button"
+            onClick={() => triggerQrPdfExport(selectedIds.size > 0)}
+            style={{
+              display: "flex", alignItems: "center", gap: 6,
+              padding: "8px 16px", borderRadius: 8,
+              border: "none", background: DS.g700,
+              color: DS.white, fontSize: 12.5, fontFamily: DS.font,
+              cursor: "pointer", fontWeight: 600,
+              boxShadow: "0 1px 3px rgba(0,0,0,0.15)",
+            }}
+          >
             <Download size={13} />匯出名冊
           </button>
         </div>
@@ -1473,11 +1525,27 @@ export const Screen_StudentsbyYear: React.FC<Props> = ({
           padding: "11px 20px", borderTop: `1px solid ${DS.g100}`,
           background: DS.g50,
         }}>
-          <span style={{ fontSize: 12, color: DS.g500, fontFamily: DS.font }}>
-            {filtered.length > 0
-              ? `顯示 ${start + 1}–${Math.min(start + PAGE_SIZE, filtered.length)} 項，共 ${filtered.length} 項`
-              : "無結果"}
-          </span>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <span style={{ fontSize: 12, color: DS.g500, fontFamily: DS.font }}>
+              {filtered.length > 0
+                ? `顯示 ${start + 1}–${Math.min(start + effectivePageSize, filtered.length)} 項，共 ${filtered.length} 項`
+                : "無結果"}
+            </span>
+            <select
+              value={pageSize}
+              onChange={e => { setPageSize(Number(e.target.value)); setPage(1); }}
+              style={{
+                padding: "4px 8px", borderRadius: 6, border: `1px solid ${DS.g200}`,
+                background: DS.white, fontSize: 11.5, color: DS.g700, fontFamily: DS.font, cursor: "pointer",
+              }}
+            >
+              <option value={10}>每頁 10 筆</option>
+              <option value={25}>每頁 25 筆</option>
+              <option value={50}>每頁 50 筆</option>
+              <option value={100}>每頁 100 筆</option>
+              <option value={0}>顯示全部 ({filtered.length})</option>
+            </select>
+          </div>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <button
               disabled={safePage <= 1}
@@ -1563,12 +1631,14 @@ export const Screen_StudentsbyYear: React.FC<Props> = ({
 
           {/* Action buttons */}
           {[
-            { icon: <FolderPlus size={14} />, zh: "加至群組", en: "Add to Group",    color: "#93C5FD" },
-            { icon: <Trophy       size={14} />, zh: "派發積點", en: "Award Points",   color: "#FCD34D" },
-            { icon: <Download     size={14} />, zh: "匯出",     en: "Export",         color: "#6EE7B7" },
+            { icon: <FolderPlus size={14} />, zh: "加至群組", en: "Add to Group",    color: "#93C5FD", onClick: undefined },
+            { icon: <Trophy       size={14} />, zh: "派發積點", en: "Award Points",   color: "#FCD34D", onClick: undefined },
+            { icon: <QrCode       size={14} />, zh: "匯出所選二維碼 PDF", en: "Export Selected QR PDF", color: "#6EE7B7", onClick: () => triggerQrPdfExport(true) },
           ].map(btn => (
             <button
               key={btn.zh}
+              type="button"
+              onClick={btn.onClick}
               style={{
                 display: "flex", alignItems: "center", gap: 6,
                 padding: "7px 13px", borderRadius: 8,

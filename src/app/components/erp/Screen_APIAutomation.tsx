@@ -1,4 +1,5 @@
 // Screen_APIAutomation.tsx — 1.F.6/8 API & Webhooks (live DB-backed)
+import { parseJsonResponse, parseJsonOrFallback } from "./safeJson";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Globe, Copy, Check, Send, Zap, Activity, Key, Shield, Clock, Webhook,
@@ -90,7 +91,7 @@ async function postJson(url: string, body: Record<string, unknown>, csrfName?: s
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify(payload),
   });
-  const data = await res.json().catch(() => ({}));
+  const data = await parseJsonOrFallback(res, {});
   return { ok: res.ok && data?.ok !== false, status: res.status, data };
 }
 
@@ -136,7 +137,7 @@ export const Screen_APIAutomation: React.FC<ScreenAPIAutomationProps> = ({
     setLoading(true);
     try {
       const res = await fetch(stateUrl, { credentials: "include", headers: { Accept: "application/json" } });
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (data?.ok !== false) setState(data);
     } catch { /* keep prior */ }
     finally { setLoading(false); }
@@ -282,7 +283,7 @@ export const Screen_APIAutomation: React.FC<ScreenAPIAutomationProps> = ({
   }, null, 2), [base]);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: isMobile ? "auto" : "100%", minHeight: isMobile ? "100%" : undefined, background: D.pageBg, fontFamily: D.font, overflow: isMobile ? "visible" : "hidden" }}>
+    <div style={{ display: "flex", flexDirection: "column", height: "auto", minHeight: isMobile ? "100%" : undefined, background: D.pageBg, fontFamily: D.font, overflow: "visible" }}>
       {toast && (
         <div style={{ position: "fixed", top: 16, right: 16, zIndex: 50, background: "#0F172A", color: "#fff", padding: "10px 16px", borderRadius: 8, fontSize: 12, fontWeight: 600, boxShadow: D.shadow }}>
           {toast}

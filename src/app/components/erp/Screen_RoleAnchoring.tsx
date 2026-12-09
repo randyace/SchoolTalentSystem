@@ -1,3 +1,4 @@
+import { parseJsonResponse } from "./safeJson";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Users, Search, Bell, CheckCircle2, Clock, AlertTriangle, X,
@@ -132,7 +133,7 @@ export const Screen_RoleAnchoring: React.FC<{
       const q = new URLSearchParams({ academic_year: academicYear });
       if (g && g !== "all") q.set("group_id", g);
       const res = await fetch(`${listUrl}?${q}`, { credentials: "same-origin" });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (json?.ok && json.data) setPayload(json.data);
       else setError(json?.message || "載入失敗");
     } catch (e) {
@@ -218,7 +219,7 @@ export const Screen_RoleAnchoring: React.FC<{
           submission_status: patch.submission_status ?? member.submission_status,
         }),
       });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (!json?.ok) throw new Error(json?.message || "更新失敗");
       setToast(json.message || "已更新");
       await reload();
@@ -242,7 +243,7 @@ export const Screen_RoleAnchoring: React.FC<{
         headers: csrfHeaders(csrfName, csrfHash),
         body: JSON.stringify({ members, role_tier: bulkRole }),
       });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (!json?.ok) throw new Error(json?.message || "批量失敗");
       setToast(json.message);
       setSelected(new Set());
@@ -267,7 +268,7 @@ export const Screen_RoleAnchoring: React.FC<{
         headers: csrfHeaders(csrfName, csrfHash),
         body: JSON.stringify({ members }),
       });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (!json?.ok) throw new Error(json?.message || "通知失敗");
       setToast(json.message);
     } catch (e) {
@@ -669,7 +670,7 @@ export const Screen_RoleAnchoring: React.FC<{
                                       members: [{ group_id: s.group_id, student_pk: s.student_pk }],
                                     }),
                                   });
-                                  const json = await res.json();
+                                  const json = await parseJsonResponse(res);
                                   if (!json?.ok) throw new Error(json?.message || "通知失敗");
                                   setToast(json.message);
                                 } catch (e) {

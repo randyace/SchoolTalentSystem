@@ -304,10 +304,10 @@ export const Screen_DiagnosticDashboard: React.FC<{ lang?: "en" | "zh-HK" }> = (
   return (
     <div style={{
       display: "flex", flexDirection: "column",
-      height: isMobile ? "auto" : "100%",
+      height: "auto",
       minHeight: isMobile ? "100%" : undefined,
       background: ERP.colors.pageBg, fontFamily: ERP.font.family,
-      overflow: isMobile ? "visible" : "hidden",
+      overflow: "visible",
     }}>
 
       {/* ══ TOP CONTROL BAR ══════════════════════════════════════════════════ */}
@@ -462,7 +462,7 @@ export const Screen_DiagnosticDashboard: React.FC<{ lang?: "en" | "zh-HK" }> = (
         flex: isMobile ? "none" : 1,
         minHeight: isMobile ? undefined : 0,
         padding: isMobile ? "12px" : "16px 20px",
-        overflow: isMobile ? "visible" : "hidden",
+        overflow: "visible",
         opacity: flash ? 0.6 : 1, transition: "opacity 0.28s",
       }}>
 
@@ -472,7 +472,7 @@ export const Screen_DiagnosticDashboard: React.FC<{ lang?: "en" | "zh-HK" }> = (
           display: "flex", flexDirection: "column",
           background: ERP.colors.surface, border: `1px solid ${ERP.colors.border}`,
           borderRadius: ERP.radius.lg,
-          overflow: isMobile ? "visible" : "hidden",
+          overflow: "visible",
           boxShadow: ERP.shadow.card,
         }}>
 
@@ -503,7 +503,7 @@ export const Screen_DiagnosticDashboard: React.FC<{ lang?: "en" | "zh-HK" }> = (
           </div>
 
           {/* Table */}
-          <div style={{ overflowX: "auto", overflowY: isMobile ? "visible" : "auto", flex: isMobile ? "none" : 1 }}>
+          <div style={{ overflowX: "auto", overflowY: "visible", flex: isMobile ? "none" : 1 }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontFamily: ERP.font.family, tableLayout: "fixed" }}>
               <colgroup>
                 <col style={{ width: "22%" }} /><col style={{ width: "9%" }} />
@@ -701,7 +701,7 @@ export const Screen_DiagnosticDashboard: React.FC<{ lang?: "en" | "zh-HK" }> = (
           display: "flex", flexDirection: "column",
           background: ERP.colors.surface, border: `1px solid ${ERP.colors.border}`,
           borderRadius: ERP.radius.lg,
-          overflow: isMobile ? "visible" : "hidden",
+          overflow: "visible",
           boxShadow: ERP.shadow.card,
         }}>
 
@@ -731,7 +731,7 @@ export const Screen_DiagnosticDashboard: React.FC<{ lang?: "en" | "zh-HK" }> = (
           </div>
 
           {/* Scrollable body */}
-          <div style={{ flex: isMobile ? "none" : 1, overflowY: isMobile ? "visible" : "auto", padding: "16px" }}>
+          <div style={{ flex: isMobile ? "none" : 1, overflowY: "visible", padding: "16px" }}>
 
             {/* ── Section 1: Bell Curve ──────────────────────────── */}
             <div style={{ marginBottom: "16px" }}>

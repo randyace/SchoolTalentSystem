@@ -3,6 +3,7 @@
 // 人才篩選與匯出 — Talent Pool & Filtering
 // ERP Module 1.D.5  ·  Activities & Talent
 // ─────────────────────────────────────────────────────────────────────────────
+import { parseJsonResponse } from "./safeJson";
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import * as XLSX from "xlsx";
 import { ERP } from "./erpTokens";
@@ -125,7 +126,7 @@ const CLS_PAL: Record<string, { bg: string; color: string; bd: string }> = {
   F5B: { bg: "#FDF4FF", color: "#581C87", bd: "#E9D5FF" },
 };
 
-const YEAR_OPTIONS = ["2025-26", "2024-25", "2023-24"];
+const FALLBACK_YEAR_OPTIONS = ["2026/27", "2025/26", "2024/25", "2023/24"];
 
 // ── Category tag pill ───────────────────────────────────────────────────────────
 const CatTag: React.FC<{ cat: CatKey; size?: "sm" | "md" }> = ({ cat, size = "sm" }) => {
@@ -200,11 +201,24 @@ const ExportButton: React.FC<{ onExport: () => void; disabled?: boolean }> = ({ 
 // ── Main component ──────────────────────────────────────────────────────────────
 export interface ScreenTalentFilterProps {
   studentsUrl?: string;
+  academicYear?: string;
+  academicYears?: string[];
 }
 
 export const Screen_TalentFilter: React.FC<ScreenTalentFilterProps> = ({
   studentsUrl = "/api/talent-pool/students",
+  academicYear,
+  academicYears,
 }) => {
+  const yearOptions = useMemo(() => {
+    const raw = (academicYears && academicYears.length > 0) ? academicYears : FALLBACK_YEAR_OPTIONS;
+    const normalized = raw.map(y => String(y).trim().replace("-", "/")).filter(Boolean);
+    if (academicYear) {
+      const ay = String(academicYear).trim().replace("-", "/");
+      if (ay && !normalized.includes(ay)) normalized.unshift(ay);
+    }
+    return Array.from(new Set(normalized)).sort((a, b) => b.localeCompare(a));
+  }, [academicYear, academicYears]);
   const [isMobile, setIsMobile] = useState(false);
   useEffect(() => {
     const check = () => setIsMobile(window.innerWidth < 768);
@@ -214,7 +228,7 @@ export const Screen_TalentFilter: React.FC<ScreenTalentFilterProps> = ({
   }, []);
 
   // Filters
-  const [yearFilter, setYearFilter]           = useState<string>("2025-26");
+  const [yearFilter, setYearFilter]           = useState<string>(() => (academicYear ? String(academicYear).trim().replace("-", "/") : (yearOptions[0] || "2026/27")));
   const [yearOpen, setYearOpen]               = useState(false);
   const [activeCategories, setActiveCategories] = useState<CatKey[]>([]);
   const [filterLogic, setFilterLogic]         = useState<"OR" | "AND">("OR");
@@ -251,7 +265,7 @@ export const Screen_TalentFilter: React.FC<ScreenTalentFilterProps> = ({
           signal: ctrl.signal,
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
+        const json = await parseJsonResponse(res);
         if (cancelled) return;
         if (json?.status === "error") {
           throw new Error(String(json.message || "載入失敗"));
@@ -376,7 +390,7 @@ export const Screen_TalentFilter: React.FC<ScreenTalentFilterProps> = ({
   const F = T.font;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: isMobile ? "auto" : "100%", minHeight: isMobile ? "100%" : undefined, background: T.bg, fontFamily: F, overflow: isMobile ? "visible" : "hidden" }}>
+    <div style={{ display: "flex", flexDirection: "column", height: "auto", minHeight: isMobile ? "100%" : undefined, background: T.bg, fontFamily: F, overflow: "visible" }}>
       <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
 
       {/* ══════════════════════════════════════════════════════════════════
@@ -434,7 +448,7 @@ export const Screen_TalentFilter: React.FC<ScreenTalentFilterProps> = ({
               <>
                 <div onClick={() => setYearOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 100 }} />
                 <div style={{ position: "absolute", top: "calc(100% + 4px)", left: 0, background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusLg, boxShadow: T.shadowMd, zIndex: 150, overflow: "hidden", minWidth: 140 }}>
-                  {YEAR_OPTIONS.map(y => (
+                  {yearOptions.map(y => (
                     <button key={y} onClick={() => { setYearFilter(y); setYearOpen(false); }} style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "9px 14px", border: "none", borderBottom: `1px solid ${T.border}`, background: y === yearFilter ? T.bluePale : "transparent", color: y === yearFilter ? T.blue : T.text2, fontSize: 12.5, fontWeight: y === yearFilter ? 700 : 400, cursor: "pointer", fontFamily: F }}>
                       {y}
                       {y === yearFilter && <Check size={12} color={T.blue} />}

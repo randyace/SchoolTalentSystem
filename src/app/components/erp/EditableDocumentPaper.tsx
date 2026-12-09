@@ -1,3 +1,4 @@
+import { parseJsonOrFallback } from "./safeJson";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Loader2, RefreshCw, Sparkles, Info } from "lucide-react";
 import { jsonHeaders, type OutputType } from "./aiWorkspaceApi";
@@ -316,7 +317,7 @@ export const EditableDocumentPaper: React.FC<EditableDocumentPaperProps> = ({
           tone,
         }),
       });
-      const data = await res.json().catch(() => ({}));
+      const data = await parseJsonOrFallback(res, {});
       if (!res.ok || !data.ok) {
         throw new Error(data.message || `rewrite HTTP ${res.status}`);
       }

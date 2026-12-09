@@ -1,4 +1,5 @@
 // Dual-mode Step 1 學生檔案: Multi-sheet Mark Sheet wizard + flat roster + ID pairing modal
+import { parseJsonResponse } from "./safeJson";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   UploadCloud, CheckCircle2, AlertTriangle, ArrowRight, ArrowLeft,
@@ -179,7 +180,7 @@ export const StudentNamelistWizard: React.FC<StudentNamelistWizardProps> = ({
   const loadBatches = useCallback(async () => {
     try {
       const res = await fetch(batchesUrl, { credentials: "include", headers: { Accept: "application/json" } });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (json?.ok) setBatches(json.batches || []);
     } catch { /* ignore */ }
   }, [batchesUrl]);
@@ -191,7 +192,7 @@ export const StudentNamelistWizard: React.FC<StudentNamelistWizardProps> = ({
     const res = await fetch(`${batchesUrl}/${bid}/seats${q}`, {
       credentials: "include", headers: { Accept: "application/json" },
     });
-    const json = await res.json();
+    const json = await parseJsonResponse(res);
     if (!json?.ok) throw new Error(json?.message || "載入座位失敗");
     setBatchMeta({
       academic_year: json.batch.academic_year,
@@ -290,7 +291,7 @@ export const StudentNamelistWizard: React.FC<StudentNamelistWizardProps> = ({
         `${searchUrl}?q=${encodeURIComponent(norm)}&academic_year=${encodeURIComponent(year)}`,
         { credentials: "include", headers: { Accept: "application/json" } },
       );
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       const hits: SearchHit[] = json?.students || [];
       setSearchHits((prev) => ({ ...prev, [seatId]: hits.slice(0, 8) }));
       const exact = hits.find((h) => h.student_id === norm && !h.is_temp);
@@ -343,6 +344,36 @@ export const StudentNamelistWizard: React.FC<StudentNamelistWizardProps> = ({
     return parts.join(" · ");
   }, [batchMeta?.academic_year, year]);
 
+  const runAutoMatch = async (scope: "all" | "class") => {
+    if (!batchId) return;
+    setAutoGenBusy(true);
+    setError(null);
+    setAutoGenProgress("正在按姓名自動比對資料庫現有學生學號…");
+    try {
+      const body: Record<string, unknown> = { scope };
+      if (scope === "class") body.class_name = activeClass;
+      const res = await fetch(`${batchesUrl}/${batchId}/auto-match`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(body),
+      });
+      const json = await parseJsonResponse(res);
+      if (!json?.ok) {
+        setError(json?.message || "自動比對現有學生失敗");
+        return;
+      }
+      setToast(json.message || `已自動配對 ${json.matched_count || 0} 位現有學生！`);
+      await loadSeats(batchId, activeClass || undefined);
+      void loadBatches();
+    } catch (e: any) {
+      setError(String(e?.message || e));
+    } finally {
+      setAutoGenBusy(false);
+      setAutoGenProgress(null);
+    }
+  };
+
   const runAutoGenerate = async (scope: "all" | "class") => {
     if (!batchId) return;
     setAutoGenBusy(true);
@@ -362,7 +393,7 @@ export const StudentNamelistWizard: React.FC<StudentNamelistWizardProps> = ({
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify(body),
       });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (!json?.ok && !(json.generated_count > 0)) {
         setError(json?.message || "自動生成學號失敗");
         return;
@@ -402,7 +433,7 @@ export const StudentNamelistWizard: React.FC<StudentNamelistWizardProps> = ({
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({ pairs }),
       });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (!json?.ok && !(json.paired_existing || json.paired_new)) {
         setError(json?.message || "配對失敗");
         return;
@@ -664,7 +695,7 @@ export const StudentNamelistWizard: React.FC<StudentNamelistWizardProps> = ({
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({ module: "students", mapping }),
       });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (!json?.ok) {
         setError(json?.message || "校驗失敗");
         return;
@@ -688,7 +719,7 @@ export const StudentNamelistWizard: React.FC<StudentNamelistWizardProps> = ({
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({ module: "students", academic_year: year }),
       });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (!json?.ok) {
         setError(json?.message || "寫入失敗");
         return;
@@ -1128,6 +1159,22 @@ export const StudentNamelistWizard: React.FC<StudentNamelistWizardProps> = ({
               </button>
               <button
                 type="button"
+                disabled={autoGenBusy || unpairedTotal <= 0}
+                onClick={() => void runAutoMatch("all")}
+                title="按中文／英文姓名與性別，自動配對資料庫中已存在的真實學號（如已匯入歷年成績／學會／活動的舊生）"
+                style={{
+                  display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 12px",
+                  borderRadius: 8, border: "1px solid #86EFAC",
+                  background: unpairedTotal > 0 ? "#F0FDF4" : "#F1F5F9",
+                  color: unpairedTotal > 0 ? "#15803D" : C.textMuted,
+                  fontSize: 12, fontWeight: 800, cursor: unpairedTotal > 0 ? "pointer" : "not-allowed",
+                  opacity: autoGenBusy ? 0.7 : 1,
+                }}
+              >
+                <Users size={14} /> 按姓名自動配對現有舊生
+              </button>
+              <button
+                type="button"
                 disabled={autoGenBusy || unpairedActive <= 0 || !activeClass}
                 onClick={() => void runAutoGenerate("class")}
                 title="僅為本班未配對座位生成學號（不覆蓋已配對）"
@@ -1189,7 +1236,7 @@ export const StudentNamelistWizard: React.FC<StudentNamelistWizardProps> = ({
                 <div style={{ fontSize: 11.5, color: "#78350F", lineHeight: 1.55, marginBottom: 10 }}>
                   規則：{cohortRuleLine}
                   <br />
-                  僅補全未配對座位（剩餘 <strong>{unpairedTotal}</strong> 人），不覆蓋已配對學生；各級內隨機打散至 A/B/C/D。
+                  系統會先自動按姓名配對資料庫現有舊生，僅為尚無學號的未配對座位（剩餘 <strong>{unpairedTotal}</strong> 人）生成新學號，不覆蓋已配對學生。
                 </div>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                   <button type="button" disabled={autoGenBusy}

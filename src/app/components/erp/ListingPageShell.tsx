@@ -122,8 +122,8 @@ export const ListingPageShell: React.FC<Props> = ({
 }) => {
   const F = ERP.font.family;
   return (
-    <div style={{ position: "relative", fontFamily: F, height: "100%", overflow: "hidden" }}>
-      <div style={{ padding: ERP.layout.contentPad, minHeight: "100%", overflow: "auto" }}>
+    <div style={{ position: "relative", fontFamily: F, minHeight: "100%" }}>
+      <div style={{ padding: ERP.layout.contentPad, minHeight: "100%" }}>
         <div style={{
           display: "flex", alignItems: "flex-start", justifyContent: "space-between",
           marginBottom: 16, gap: 12, flexWrap: "wrap",

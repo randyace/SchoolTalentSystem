@@ -9,7 +9,7 @@ import {
   BookOpen, Sliders, LayoutGrid,
   CalendarDays, Award, Tag, FolderOpen, ScanQrCode,
   Layers, UserCheck,
-  Database, Sparkles, ShieldCheck, Settings, Network, Code2, Trophy, Cpu,
+  Database, Sparkles, ShieldCheck, Settings, Network, Code2, Trophy, Cpu, Building2,
   ChevronDown, ChevronRight, Bell, Search, Globe, LogOut, HelpCircle, Lock,
   Menu, X,
 } from "lucide-react";
@@ -117,8 +117,10 @@ const NAV_GROUPS: NavGroup[] = [
       { id: "api-automation",    zhLabel: "API 自動化串接",   enLabel: "API & Automation",     icon: <Network     size={15} />, screenId: "1.F.6/8", href: "/api/automation" },
       { id: "api-docs",          zhLabel: "接口文檔",         enLabel: "API Docs",             icon: <BookOpen    size={15} />, screenId: "1.F.7",   href: "/api/docs" },
       { id: "acorn-engine",      zhLabel: "ACORN 演算法引擎", enLabel: "Algorithm & Params",   icon: <Cpu         size={15} />, screenId: "1.G.0",   href: "/admin/acorn-engine" },
-      { id: "tier-mapping",      zhLabel: "成就級別管理",     enLabel: "Tier Mapping",         icon: <Trophy      size={15} />, screenId: "1.G.1",   href: "/teacher/tiers" },
-      { id: "conduct-types",     zhLabel: "行為考勤類別",     enLabel: "Conduct & Att. Types", icon: <Sliders     size={15} />, screenId: "1.G.2",   href: "/teacher/conduct-types" },
+      { id: "tier-mapping",        zhLabel: "成就級別管理",     enLabel: "Tier Mapping",         icon: <Trophy      size={15} />, screenId: "1.G.1",   href: "/teacher/tiers" },
+      { id: "conduct-types",       zhLabel: "行為考勤類別",     enLabel: "Conduct & Att. Types", icon: <Sliders     size={15} />, screenId: "1.G.2",   href: "/teacher/conduct-types" },
+      { id: "activity-categories", zhLabel: "學生活動類別",     enLabel: "Activity Categories",  icon: <Tag         size={15} />, screenId: "1.G.3",   href: "/teacher/activity-categories" },
+      { id: "departments",         zhLabel: "負責科組／部門",   enLabel: "Departments & Depts",  icon: <Building2   size={15} />, screenId: "1.G.4",   href: "/teacher/departments" },
       { id: "dev-routes",        zhLabel: "路由標籤元件",     enLabel: "Dev Route Labels",     icon: <Code2       size={15} />, screenId: "DEV",     href: "/dashboard" },
       { id: "roles-positions",   zhLabel: "角色與崗位",       enLabel: "Roles & Positions",    icon: <Tag         size={15} />, screenId: "1.D.6",   href: "/teacher/roles" },
       { id: "desensitize-audit", zhLabel: "脫敏與審計",       enLabel: "De-sensitize & Audit", icon: <ShieldCheck size={15} />, screenId: "1.F.0.8", href: "/admin/audit-logs" },
@@ -781,7 +783,7 @@ export const Frame02_AppShell: React.FC<AppShellProps> = ({
       </header>
 
       {/* ── BODY ──────────────────────────────────────────────────────────── */}
-      <div style={{ display: "flex", flex: 1, overflow: "hidden", position: "relative" }}>
+      <div style={{ display: "flex", flex: 1, minHeight: 0, overflow: "hidden", position: "relative" }}>
 
         {/* ── MOBILE OVERLAY BACKDROP ──────────────────────────────────── */}
         {isMobile && mobileOpen && (
@@ -829,7 +831,7 @@ export const Frame02_AppShell: React.FC<AppShellProps> = ({
         )}
 
         {/* ── CONTENT ───────────────────────────────────────────────────── */}
-        <main style={{ flex: 1, overflowY: "auto", background: ERP.colors.pageBg, minWidth: 0 }}>
+        <main className="sts-main-scroll" style={{ flex: 1, minHeight: 0, overflowY: "auto", overflowX: "hidden", background: ERP.colors.pageBg, minWidth: 0 }}>
           {children}
         </main>
       </div>

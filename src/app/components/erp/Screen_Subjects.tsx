@@ -3,6 +3,7 @@
 // Layout: Left Table + Right Slide-out Drawer (active edit state)
 // ACORN dimension binding per Tender Mod 3
 // ─────────────────────────────────────────────────────────────────────────────
+import { parseJsonResponse } from "./safeJson";
 import React, { useState, useEffect } from "react";
 import { ERP } from "./erpTokens";
 import { AcornBinding } from "./AcornBinding";
@@ -143,10 +144,11 @@ const emptyForm = (): SubjectForm => ({
 // ─── WeightsPanel — Term weightings + Sub-papers (分卷, per-level capable) ───
 const WeightsPanel: React.FC<{
   subject: Subject;
+  academicYear: string;
   onBack: () => void;
   updateUrl: string;
   onSaved: (subject: Subject) => void;
-}> = ({ subject, onBack, updateUrl, onSaved }) => {
+}> = ({ subject, academicYear, onBack, updateUrl, onSaved }) => {
   const F = ERP.font.family;
   const offered = (subject.levels || []).map(l => {
     const m = String(l).match(/[1-6]/);
@@ -258,10 +260,10 @@ const WeightsPanel: React.FC<{
           papers: payloadPapers,
           papers_uniform: uniform,
           paper_forms: selectedForms,
-          academic_year: "2025/26",
+          academic_year: academicYear,
         }),
       });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (!json?.ok) {
         setErr(json?.message || "儲存失敗");
         return;
@@ -269,8 +271,8 @@ const WeightsPanel: React.FC<{
       if (json.subject) onSaved(json.subject);
       setSaved(true);
       setTimeout(() => setSaved(false), 1800);
-    } catch {
-      setErr("儲存失敗，請重試");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "儲存失敗，請重試");
     } finally {
       setSaving(false);
     }
@@ -538,6 +540,7 @@ const inputStyle: React.CSSProperties = {
 // ─── Main Component ───────────────────────────────────────────────────────────
 interface Props {
   lang?: "en" | "zh-HK";
+  academicYear?: string;
   /** Bridge-injected subjects from CI4 (offered_forms → levels) */
   subjects?: Subject[];
   klas?: KlaRef[];
@@ -551,6 +554,7 @@ interface Props {
 
 export const Screen_Subjects: React.FC<Props> = ({
   lang = "zh-HK",
+  academicYear = "2026/27",
   subjects,
   klas: klasProp,
   acorns: acornsProp,
@@ -699,7 +703,7 @@ export const Screen_Subjects: React.FC<Props> = ({
           status: selected?.status ?? "active",
         }),
       });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (!json.ok) {
         setSaveMsg(json.message || "儲存失敗");
         return;
@@ -730,22 +734,21 @@ export const Screen_Subjects: React.FC<Props> = ({
 
   // Explicit viewport height so the create/edit drawer is never clipped by
   // AppShell <main overflowY:auto> percentage-height quirks.
-  const shellH = `calc(100vh - ${ERP.layout.topHeaderH}px)`;
+  const shellH = "auto";
 
   return (
     <div style={{
       display: "flex",
-      height: isMobile ? "auto" : shellH,
-      minHeight: isMobile ? "100%" : shellH,
+      height: "auto", minHeight: isMobile ? "100%" : shellH,
       alignItems: "stretch",
-      overflow: isMobile ? "visible" : "hidden",
+      overflow: "visible",
       background: ERP.colors.pageBg, fontFamily: F,
       flexDirection: isMobile ? "column" : "row",
       position: "relative",
     }}>
 
       {/* ── LEFT PANEL ──────────────────────────────────────────────────── */}
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: isMobile ? "visible" : "hidden", minWidth: 0 }}>
+      <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "visible", minWidth: 0 }}>
 
         {/* Page header */}
         <div style={{ padding: isMobile ? "16px 16px 12px" : "20px 24px 14px", flexShrink: 0, borderBottom: `1px solid ${ERP.colors.border}`, background: ERP.colors.surface }}>
@@ -755,7 +758,7 @@ export const Screen_Subjects: React.FC<Props> = ({
                 科目管理
               </h1>
               <p style={{ margin: "3px 0 0", fontSize: 12, color: ERP.colors.textMuted }}>
-                Subject Management · AY 2025/26 · {catalog.length} 個科目
+                Subject Management · AY {academicYear} · {catalog.length} 個科目
               </p>
             </div>
             <button
@@ -1235,7 +1238,7 @@ export const Screen_Subjects: React.FC<Props> = ({
         {/* ── Panel 2: Assessment Weights pane ── */}
         <div style={{ width: DRAWER_W, flexShrink: 0, height: "100%", display: "flex", flexDirection: "column", background: ERP.colors.surface }}>
           {selectedId && catalog.find(s => s.id === selectedId) && (
-            <WeightsPanel
+            <WeightsPanel academicYear={academicYear}
               subject={catalog.find(s => s.id === selectedId)!}
               onBack={backToEdit}
               updateUrl={updateUrl}

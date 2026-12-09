@@ -2,9 +2,11 @@
 // Activity Attendance — manual status matrix + smart paste + history tabs
 // Status → ACORN: Present +1 | ABS 0 (penalizes ratio) | N/A excluded from denom
 // ─────────────────────────────────────────────────────────────────────────────
+import { parseJsonResponse } from "./safeJson";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft, Calendar, Users, AlertTriangle, Save, ClipboardPaste, Zap, CheckCircle2,
+  ChevronDown, Download, BarChart3,
 } from "lucide-react";
 import { ERP } from "./erpTokens";
 
@@ -67,6 +69,7 @@ type Props = {
   totalCount?: number;
   saveUrl?: string;
   rosterLoadUrl?: string;
+  exportUrl?: string;
   editUrl?: string;
   rosterUrl?: string;
   listUrl?: string;
@@ -153,6 +156,7 @@ export const Screen_ActivityAttendance: React.FC<Props> = ({
   totalCount,
   saveUrl = "",
   rosterLoadUrl = "",
+  exportUrl = "",
   editUrl = "/activities",
   rosterUrl = "",
   listUrl = "/activities",
@@ -202,7 +206,7 @@ export const Screen_ActivityAttendance: React.FC<Props> = ({
         date: sessionDate,
       });
       const res = await fetch(`${rosterLoadUrl}?${q}`, { credentials: "same-origin" });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (!json?.ok) {
         setLoadErr(json?.message || "無法載入名冊");
         return;
@@ -285,7 +289,7 @@ export const Screen_ActivityAttendance: React.FC<Props> = ({
           })),
         }),
       });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (!json?.ok) {
         setErrMsg(json?.message || "儲存失敗");
         return;
@@ -304,6 +308,94 @@ export const Screen_ActivityAttendance: React.FC<Props> = ({
     abs: grid.filter(r => r.status === "ABS").length,
     na: grid.filter(r => r.status === "N/A").length,
   }), [grid]);
+
+  const enrolledCount = seedStudents?.length || grid.length || 0;
+
+  // Build per-session attendance summary across all schedules & recorded dates
+  const sessionSummaryRows = useMemo(() => {
+    const allRows: AttendanceRow[] = [];
+    Object.entries(groupedRecords || {}).forEach(([dt, arr]) => {
+      (arr || []).forEach(r => allRows.push({ ...r, created_at: r.created_at, stage_label: r.stage_label || dt }));
+    });
+
+    type SummaryItem = {
+      key: string;
+      scheduleId: number;
+      label: string;
+      date: string;
+      present: number;
+      abs: number;
+      na: number;
+      walkIn: number;
+      recorded: number;
+      ratePct: number | null;
+    };
+
+    const map = new Map<string, SummaryItem>();
+    const schedKeyById = new Map<number, string>();
+
+    schedules.forEach(s => {
+      const k = `sch_${s.id}`;
+      schedKeyById.set(s.id, k);
+      map.set(k, {
+        key: k,
+        scheduleId: s.id,
+        label: s.label,
+        date: s.date || "",
+        present: 0,
+        abs: 0,
+        na: 0,
+        walkIn: 0,
+        recorded: 0,
+        ratePct: null,
+      });
+    });
+
+    Object.entries(groupedRecords || {}).forEach(([dt, arr]) => {
+      (arr || []).forEach(r => {
+        const sid = Number(r.schedule_id || 0);
+        let k = sid > 0 && schedKeyById.has(sid) ? schedKeyById.get(sid)! : `dt_${dt}`;
+        if (!map.has(k)) {
+          map.set(k, {
+            key: k,
+            scheduleId: sid,
+            label: r.stage_label || "今日簽到",
+            date: dt,
+            present: 0,
+            abs: 0,
+            na: 0,
+            walkIn: 0,
+            recorded: 0,
+            ratePct: null,
+          });
+        }
+        const item = map.get(k)!;
+        const st = r.status === "ABS" ? "ABS" : r.status === "N/A" ? "N/A" : "Present";
+        if (st === "Present") {
+          item.present++;
+          if (r.is_walk_in) item.walkIn++;
+        } else if (st === "ABS") {
+          item.abs++;
+        } else {
+          item.na++;
+        }
+        item.recorded++;
+      });
+    });
+
+    const list = Array.from(map.values());
+    list.forEach(item => {
+      if (item.recorded > 0) {
+        const denom = enrolledCount > 0
+          ? Math.max(enrolledCount - item.na, item.present - item.walkIn + item.abs)
+          : (item.present + item.abs);
+        item.ratePct = denom > 0 ? Math.min(100, Math.round((item.present / Math.max(denom, item.present)) * 1000) / 10) : null;
+      }
+    });
+    return list;
+  }, [schedules, groupedRecords, enrolledCount]);
+
+  const resolvedExportUrl = exportUrl || (activityId ? `/activities/attendance/${activityId}/export` : "");
 
   const inputStyle: React.CSSProperties = {
     width: "100%", padding: "8px 10px", borderRadius: ERP.radius.sm,
@@ -338,6 +430,16 @@ export const Screen_ActivityAttendance: React.FC<Props> = ({
             </p>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {resolvedExportUrl && (
+              <a href={resolvedExportUrl} style={{
+                display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px",
+                borderRadius: ERP.radius.md, border: "1px solid #86EFAC",
+                background: "#ECFDF5", color: "#047857",
+                fontSize: 12, fontWeight: 800, textDecoration: "none", fontFamily: F,
+              }}>
+                <Download size={13} /> 匯出出席統計 Excel
+              </a>
+            )}
             {rosterUrl && (
               <a href={rosterUrl} style={{
                 display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px",
@@ -387,18 +489,25 @@ export const Screen_ActivityAttendance: React.FC<Props> = ({
           }}>
             <label style={{ display: "block" }}>
               <span style={{ fontSize: 10, fontWeight: 700, color: ERP.colors.textMuted, letterSpacing: "0.05em" }}>賽程階段</span>
-              <select
-                value={scheduleId}
-                onChange={e => setScheduleId(e.target.value)}
-                style={{ ...inputStyle, marginTop: 4, appearance: "none" as const }}
-              >
-                <option value="0">單次 / 無分階段 (schedule_id=0)</option>
-                {schedules.map(s => (
-                  <option key={s.id} value={String(s.id)}>
-                    {s.label}{s.date ? ` · ${s.date}` : ""}
-                  </option>
-                ))}
-              </select>
+              <div style={{ position: "relative", marginTop: 4 }}>
+                <select
+                  value={scheduleId}
+                  onChange={e => setScheduleId(e.target.value)}
+                  style={{ ...inputStyle, paddingRight: 32, appearance: "none" as const, cursor: "pointer" }}
+                >
+                  <option value="0">單次 / 無分階段 (今日簽到)</option>
+                  {schedules.map(s => (
+                    <option key={s.id} value={String(s.id)}>
+                      {s.label}{s.date ? ` · ${s.date}` : ""}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  size={15}
+                  color={ERP.colors.textMuted}
+                  style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }}
+                />
+              </div>
             </label>
             <label style={{ display: "block" }}>
               <span style={{ fontSize: 10, fontWeight: 700, color: ERP.colors.textMuted, letterSpacing: "0.05em" }}>出席日期</span>
@@ -563,6 +672,92 @@ export const Screen_ActivityAttendance: React.FC<Props> = ({
             </button>
           </div>
         </div>
+
+        {/* Per-Session Attendance Summary Matrix */}
+        {sessionSummaryRows.length > 0 && (
+          <div style={{
+            background: ERP.colors.surface, border: `1px solid ${ERP.colors.border}`,
+            borderRadius: ERP.radius.lg, padding: 18, marginBottom: 18, boxShadow: ERP.shadow.xs,
+          }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 12, flexWrap: "wrap" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <BarChart3 size={16} color="#059669" />
+                <span style={{ fontSize: 14, fontWeight: 800 }}>各場次出席統計概覽 Session Attendance Summary</span>
+                <span style={{ fontSize: 11, color: ERP.colors.textMuted }}>
+                  共 {sessionSummaryRows.length} 場 · 正式報名 {enrolledCount} 人
+                </span>
+              </div>
+              {resolvedExportUrl && (
+                <a href={resolvedExportUrl} style={{
+                  display: "inline-flex", alignItems: "center", gap: 5, padding: "6px 12px",
+                  borderRadius: ERP.radius.md, border: "1px solid #86EFAC",
+                  background: "#ECFDF5", color: "#047857",
+                  fontSize: 12, fontWeight: 800, textDecoration: "none", fontFamily: F,
+                }}>
+                  <Download size={13} /> 下載完整出席總表 (.xlsx)
+                </a>
+              )}
+            </div>
+            <div style={{ overflowX: "auto", border: `1px solid ${ERP.colors.border}`, borderRadius: ERP.radius.md, maxHeight: 320, overflowY: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 640 }}>
+                <thead>
+                  <tr style={{ background: "#F8FAFC", position: "sticky", top: 0, zIndex: 1 }}>
+                    {["場次 / 階段", "日期", "報名人數", "出席 Present", "缺席 ABS", "豁免 N/A", "Walk-in", "出席率"].map(h => (
+                      <th key={h} style={{
+                        textAlign: "left", padding: "9px 12px", fontSize: 11, fontWeight: 700,
+                        color: ERP.colors.textMuted, borderBottom: `1px solid ${ERP.colors.border}`,
+                      }}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {sessionSummaryRows.map((s) => (
+                    <tr
+                      key={s.key}
+                      onClick={() => {
+                        if (s.scheduleId > 0) setScheduleId(String(s.scheduleId));
+                        if (s.date) {
+                          setSessionDate(s.date);
+                          if (dates.includes(s.date)) setActiveDate(s.date);
+                        }
+                      }}
+                      style={{
+                        borderBottom: `1px solid ${ERP.colors.border}`,
+                        background: s.recorded > 0 ? "#F0FDF4" : ERP.colors.surface,
+                        cursor: "pointer",
+                      }}
+                    >
+                      <td style={{ padding: "9px 12px", fontSize: 13, fontWeight: 700, color: ERP.colors.textPrimary }}>
+                        {s.label}
+                      </td>
+                      <td style={{ padding: "9px 12px", fontSize: 12, fontFamily: ERP.font.mono, color: ERP.colors.textSecondary }}>
+                        {s.date ? formatDateLabel(s.date) : "—"}
+                      </td>
+                      <td style={{ padding: "9px 12px", fontSize: 12, fontFamily: ERP.font.mono }}>{enrolledCount}</td>
+                      <td style={{ padding: "9px 12px", fontSize: 12, fontWeight: 800, color: "#15803D", fontFamily: ERP.font.mono }}>{s.present}</td>
+                      <td style={{ padding: "9px 12px", fontSize: 12, fontWeight: 700, color: "#B91C1C", fontFamily: ERP.font.mono }}>{s.abs}</td>
+                      <td style={{ padding: "9px 12px", fontSize: 12, color: "#64748B", fontFamily: ERP.font.mono }}>{s.na}</td>
+                      <td style={{ padding: "9px 12px", fontSize: 12, fontWeight: 700, color: s.walkIn > 0 ? "#C2410C" : ERP.colors.textMuted, fontFamily: ERP.font.mono }}>
+                        {s.walkIn > 0 ? `+${s.walkIn}` : "0"}
+                      </td>
+                      <td style={{ padding: "9px 12px", fontSize: 12, fontWeight: 800, fontFamily: ERP.font.mono }}>
+                        {s.ratePct !== null ? (
+                          <span style={{
+                            padding: "2px 8px", borderRadius: 999,
+                            background: s.ratePct >= 80 ? "#DCFCE7" : s.ratePct >= 50 ? "#FEF3C7" : "#FEE2E2",
+                            color: s.ratePct >= 80 ? "#166534" : s.ratePct >= 50 ? "#92400E" : "#991B1B",
+                          }}>{s.ratePct}%</span>
+                        ) : (
+                          <span style={{ color: ERP.colors.textMuted, fontWeight: 500 }}>未點名</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
 
         {/* History */}
         <div style={{ marginBottom: 10, display: "flex", alignItems: "center", gap: 8 }}>

@@ -4,6 +4,7 @@
 // Sticky left columns: 班號, 姓名. ABS/EXM rows with disabled cells.
 // High-speed keyboard: auto-select, Enter/Arrow vertical nav, status lock.
 // ─────────────────────────────────────────────────────────────────────────────
+import { parseJsonResponse } from "./safeJson";
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { ERP } from "./erpTokens";
 import {
@@ -244,7 +245,7 @@ export const Screen_ScoreEntry: React.FC<ScoreEntryProps> = ({
       academic_year: academicYear,
     });
     fetch(`${assessmentsUrl}?${q.toString()}`, { credentials: "same-origin" })
-      .then(r => r.json())
+      .then((r) => parseJsonResponse(r))
       .then(json => {
         if (cancelled) return;
         const list: AssessOpt[] = Array.isArray(json?.data) ? json.data : [];
@@ -284,7 +285,7 @@ export const Screen_ScoreEntry: React.FC<ScoreEntryProps> = ({
       academic_year: academicYear,
     });
     fetch(`${rosterUrl}?${q.toString()}`, { credentials: "same-origin" })
-      .then(r => r.json())
+      .then((r) => parseJsonResponse(r))
       .then(json => {
         if (cancelled) return;
         if (!json?.ok) {
@@ -505,7 +506,7 @@ export const Screen_ScoreEntry: React.FC<ScoreEntryProps> = ({
           headers: { "Content-Type": "application/json", Accept: "application/json" },
           body: JSON.stringify({ assessment_id: aid, is_locked: nextLocked }),
         });
-        last = await res.json();
+        last = await parseJsonResponse(res);
         if (!last?.ok) {
           setLoadError(last?.message || "鎖定操作失敗");
           return;
@@ -534,7 +535,7 @@ export const Screen_ScoreEntry: React.FC<ScoreEntryProps> = ({
       fd.append("class_id", cls);
       fd.append("academic_year", academicYear);
       const res = await fetch(importUrl, { method: "POST", credentials: "same-origin", body: fd });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (!json?.ok) {
         setLoadError(json?.message || "匯入失敗");
         return;
@@ -544,7 +545,7 @@ export const Screen_ScoreEntry: React.FC<ScoreEntryProps> = ({
       // reload roster
       const q = new URLSearchParams({ class_id: cls, assessment_id: assessmentId, academic_year: academicYear });
       const r2 = await fetch(`${rosterUrl}?${q}`, { credentials: "same-origin" });
-      const j2 = await r2.json();
+      const j2 = await parseJsonResponse(r2);
       if (j2?.ok) {
         setScores((j2.students || []).map((s: any) => ({
           id: Number(s.id),
@@ -654,7 +655,7 @@ export const Screen_ScoreEntry: React.FC<ScoreEntryProps> = ({
           batch: flat,
         }),
       });
-      const json = await res.json();
+      const json = await parseJsonResponse(res);
       if (json?.ok) {
         setIsDraft(true);
         setBaselineJson(JSON.stringify(scores.map(r => ({
@@ -733,7 +734,7 @@ export const Screen_ScoreEntry: React.FC<ScoreEntryProps> = ({
   };
 
   return (
-    <form id="scoreForm" onSubmit={save} style={{ display: "flex", flexDirection: "column", height: "100%", width: "100%", minWidth: 0, overflow: "hidden", fontFamily: F, background: ERP.colors.pageBg, boxSizing: "border-box" }}>
+    <form id="scoreForm" onSubmit={save} style={{ display: "flex", flexDirection: "column", height: "auto", width: "100%", minWidth: 0, overflow: "visible", fontFamily: F, background: ERP.colors.pageBg, boxSizing: "border-box" }}>
       <input type="hidden" name="assessment_id" value={assessmentId} />
 
       <div style={{ flexShrink: 0, background: ERP.colors.surface, borderBottom: `1px solid ${ERP.colors.border}`, padding: isMobile ? "12px 14px 10px" : "14px 24px 12px" }}>

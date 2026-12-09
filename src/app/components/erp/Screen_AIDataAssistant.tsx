@@ -233,6 +233,42 @@ function mapApiSession(s: AssistantSession): ChatSession {
   };
 }
 
+function buildSmartExportLabel(tableData?: TableData, totalOverride?: number): string | undefined {
+  if (!tableData || tableData.rows.length === 0) return undefined;
+  const total = totalOverride ?? tableData.totalCount ?? tableData.rows.length;
+
+  // Detect student identity column (prefer 學號 / student_id, fallback to 姓名 / name)
+  const idCol = tableData.cols.find(c =>
+    /^(學號|學生編號|student_id|websams)/i.test(c.key) || /^(學號|學生編號|student_id)/i.test(c.label)
+  );
+  const nameCol = tableData.cols.find(c =>
+    /^(姓名|學生姓名|中文姓名|name)/i.test(c.key) || /^(姓名|學生姓名|中文姓名)/i.test(c.label)
+  );
+  const keyCol = idCol || nameCol;
+  if (!keyCol) {
+    return `📗 匯出完整紀錄為 Excel (${total} 項紀錄)`;
+  }
+
+  const distinct = new Set<string>();
+  tableData.rows.forEach(r => {
+    const v = String(r[keyCol.key] ?? "").trim();
+    if (v && v !== "—" && v !== "-") distinct.add(v.toLowerCase());
+  });
+  const peopleCount = distinct.size;
+
+  // If multiple records belong to fewer unique students (e.g. 1 student's 12 activities/clubs)
+  if (peopleCount > 0 && peopleCount < tableData.rows.length) {
+    const suffix = total > tableData.rows.length ? `${total} 項紀錄` : `${peopleCount} 人 · 共 ${total} 項紀錄`;
+    return `📗 匯出完整紀錄為 Excel (${suffix})`;
+  }
+
+  if (peopleCount > 0) {
+    return `📗 匯出完整名單為 Excel (${total} 人)`;
+  }
+
+  return `📗 匯出完整紀錄為 Excel (${total} 項紀錄)`;
+}
+
 function mapApiMessage(m: AssistantMessage): ChatMessage {
   const roleRaw = (m.role || "").toLowerCase();
   const role: MessageRole =
@@ -250,9 +286,7 @@ function mapApiMessage(m: AssistantMessage): ChatMessage {
     timestamp: formatMsgTime(m.created_at),
     tableData,
     suggestions: m.suggested_actions?.length ? m.suggested_actions : undefined,
-    exportLabel: tableData && tableData.rows.length > 0
-      ? `📗 匯出完整名單為 Excel (${total ?? tableData.rows.length} 人)`
-      : undefined,
+    exportLabel: buildSmartExportLabel(tableData, total),
   };
 }
 

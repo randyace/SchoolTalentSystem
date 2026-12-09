@@ -2,6 +2,7 @@
 // Screen 1.E.1b  管理分組 / Manage Project Groups
 // Dual-panel: create groups + Smart Import / Form-Class tab grid + overview
 // ─────────────────────────────────────────────────────────────────────────────
+import { parseJsonOrFallback } from "./safeJson";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft, Check, ClipboardPaste, Dices, Layers, Loader2, Plus, Trash2, Users, Zap,
@@ -214,7 +215,7 @@ export const Screen_ProjectGroups: React.FC<{
                   role,
                 }),
               });
-              const data = await res.json().catch(() => ({}));
+              const data = await parseJsonOrFallback(res, {});
               if (!res.ok || data?.ok === false) {
                 window.alert(data?.message || "移動失敗");
                 window.location.reload();
@@ -269,7 +270,7 @@ export const Screen_ProjectGroups: React.FC<{
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({ group_size: size, mode }),
       });
-      const data = await res.json().catch(() => ({}));
+      const data = await parseJsonOrFallback(res, {});
       if (!res.ok || data?.ok === false) {
         throw new Error(data?.message || "隨機分組失敗");
       }
@@ -295,7 +296,7 @@ export const Screen_ProjectGroups: React.FC<{
           role,
         }),
       });
-      const data = await res.json().catch(() => ({}));
+      const data = await parseJsonOrFallback(res, {});
       if (!res.ok || data?.ok === false) {
         window.alert(data?.message || "移動失敗");
         return;

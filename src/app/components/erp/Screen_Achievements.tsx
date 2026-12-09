@@ -1,6 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Achievements batch listing — draft batch → Review Workstation dropzone.
 // ─────────────────────────────────────────────────────────────────────────────
+import { parseJsonOrFallback } from "./safeJson";
 import React, { useMemo, useRef, useState } from "react";
 import { ScanLine, Trash2 } from "lucide-react";
 import { ERP } from "./erpTokens";
@@ -92,7 +93,7 @@ export const Screen_Achievements: React.FC<{
           ? new URLSearchParams({ [csrfName]: csrfHash })
           : undefined,
       });
-      const json = await res.json().catch(() => ({}));
+      const json = await parseJsonOrFallback(res, {});
       if (!res.ok || json?.ok === false) {
         setErr(json?.message || "刪除失敗");
         return;

@@ -23,7 +23,7 @@ export function writePreferredAcademicYear(year: string): void {
 export function resolveClientAcademicYear(
   bridgeYear?: string | null,
   years?: string[] | null,
-  fallback = "2025/26",
+  fallback = "2026/27",
 ): string {
   const fromBridge = (bridgeYear || "").trim();
   if (fromBridge && fromBridge !== "all") return fromBridge;

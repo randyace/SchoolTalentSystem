@@ -3,6 +3,7 @@
 // Split-pane: left list (40%) · right quick-preview (60%)
 // Scope: Certificates & external achievements only. Leave/attendance removed.
 // ─────────────────────────────────────────────────────────────────────────────
+import { parseJsonResponse } from "./safeJson";
 import React, { useState, useEffect, useCallback } from "react";
 import {
   Inbox, ChevronRight, ExternalLink,
@@ -772,7 +773,7 @@ async function postAction(url: string, body: Record<string, unknown>, csrfName?:
     body: JSON.stringify(payload),
   });
   try {
-    return await res.json();
+    return await parseJsonResponse(res);
   } catch {
     return { ok: res.ok, message: res.ok ? "OK" : "Request failed" };
   }
@@ -811,7 +812,7 @@ export const Screen_ApprovalInbox: React.FC<ApprovalInboxProps> = ({
       const res = await fetch(`${listUrl}?category=all`, {
         headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
       });
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (!data?.ok || !Array.isArray(data.items)) return;
       const mapped = data.items.map(normalizeInboxItem);
       if (mapped.length) {
@@ -950,7 +951,7 @@ export const Screen_ApprovalInbox: React.FC<ApprovalInboxProps> = ({
   return (
     <div style={{
       display: "flex", flexDirection: isMobile ? "column" : "row",
-      height: "calc(100vh - 56px)", overflow: "hidden",
+      height: "auto", overflow: "hidden",
       background: ERP.colors.pageBg, fontFamily: F,
     }}>
 

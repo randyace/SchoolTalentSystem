@@ -368,7 +368,7 @@ export const Screen_APIDocs: React.FC<ScreenAPIDocsProps> = ({
   ];
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: isMobile ? "auto" : "calc(100vh - 56px)", minHeight: isMobile ? "100%" : undefined, overflow: isMobile ? "visible" : "hidden", background: C.pageBg, fontFamily: F }}>
+    <div style={{ display: "flex", flexDirection: "column", height: "auto", minHeight: isMobile ? "100%" : undefined, overflow: "visible", background: C.pageBg, fontFamily: F }}>
 
       {/* ── Sub-header ────────────────────────────────────────────────────── */}
       <div style={{ background: C.surface, borderBottom: `1px solid ${C.border}`, flexShrink: 0 }}>
@@ -456,7 +456,7 @@ export const Screen_APIDocs: React.FC<ScreenAPIDocsProps> = ({
       </div>
 
       {/* ── 3-column body ─────────────────────────────────────────────────── */}
-      <div style={{ flex: isMobile ? "none" : 1, display: "flex", flexDirection: isMobile ? "column" : "row", overflow: isMobile ? "visible" : "hidden" }}>
+      <div style={{ flex: isMobile ? "none" : 1, display: "flex", flexDirection: isMobile ? "column" : "row", overflow: "visible" }}>
 
         {/* ══ LEFT: Endpoint Sidebar ══════════════════════════════════════════ */}
         {/* Mobile toggle bar */}
@@ -490,7 +490,7 @@ export const Screen_APIDocs: React.FC<ScreenAPIDocsProps> = ({
             }
           </button>
         )}
-        <div style={{ width: isMobile ? "100%" : 240, flexShrink: 0, borderRight: isMobile ? "none" : `1px solid ${C.border}`, borderBottom: isMobile && sidebarOpen ? `1px solid ${C.border}` : "none", background: C.surface, display: isMobile && !sidebarOpen ? "none" : "flex", flexDirection: "column", overflow: isMobile ? "visible" : "hidden", maxHeight: isMobile ? 280 : undefined, overflowY: isMobile ? "auto" : undefined }}>
+        <div style={{ width: isMobile ? "100%" : 240, flexShrink: 0, borderRight: isMobile ? "none" : `1px solid ${C.border}`, borderBottom: isMobile && sidebarOpen ? `1px solid ${C.border}` : "none", background: C.surface, display: isMobile && !sidebarOpen ? "none" : "flex", flexDirection: "column", overflow: "visible", maxHeight: isMobile ? 280 : undefined, overflowY: isMobile ? "auto" : undefined }}>
           {/* Section title + search */}
           <div style={{ padding: "14px 14px 10px", flexShrink: 0, borderBottom: `1px solid ${C.border}` }}>
             <div style={{
@@ -610,7 +610,7 @@ export const Screen_APIDocs: React.FC<ScreenAPIDocsProps> = ({
         </div>
 
         {/* ══ MIDDLE: Endpoint Documentation ══════════════════════════════════ */}
-        <div style={{ flex: isMobile ? "none" : "0 0 45%", minWidth: 0, borderRight: isMobile ? "none" : `1px solid ${C.border}`, borderBottom: isMobile ? `1px solid ${C.border}` : "none", overflowY: isMobile ? "visible" : "auto", background: C.surface }}>
+        <div style={{ flex: isMobile ? "none" : "0 0 45%", minWidth: 0, borderRight: isMobile ? "none" : `1px solid ${C.border}`, borderBottom: isMobile ? `1px solid ${C.border}` : "none", overflowY: "visible", background: C.surface }}>
           <div style={{ padding: isMobile ? "16px 16px 28px" : "24px 28px 40px" }}>
 
             {/* Endpoint title */}
@@ -842,7 +842,7 @@ export const Screen_APIDocs: React.FC<ScreenAPIDocsProps> = ({
         </div>
 
         {/* ══ RIGHT: Playground (Dark) ══════════════════════════════════════════ */}
-        <div style={{ flex: isMobile ? "none" : 1, minWidth: 0, background: DK.page, overflowY: isMobile ? "visible" : "auto", display: "flex", flexDirection: "column" }}>
+        <div style={{ flex: isMobile ? "none" : 1, minWidth: 0, background: DK.page, overflowY: "visible", display: "flex", flexDirection: "column" }}>
 
           {/* ── Panel 1: Parameters Builder ── */}
           <div style={{

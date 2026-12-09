@@ -62,12 +62,12 @@ export const Screen_ClassDetails: React.FC<Props> = ({
   profile,
   students = [],
   teachers = [],
-  academicYears = ["2025/26", "2024/25", "2023/24"],
+  academicYears = ["2026/27", "2025/26", "2024/25", "2023/24"],
   academicYear,
   flashSuccess,
   flashError,
 }) => {
-  const year = academicYear || profile.academic_year || "2025/26";
+  const year = academicYear || profile.academic_year || academicYears[0] || "2026/27";
   const [statusFilter, setStatusFilter] = useState("全部");
   const [searchQ, setSearchQ] = useState("");
   const [teacherId, setTeacherId] = useState(
