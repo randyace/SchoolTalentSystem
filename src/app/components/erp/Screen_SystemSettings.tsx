@@ -2,7 +2,7 @@
 // System Settings — School Branding & Principal Settings
 // ─────────────────────────────────────────────────────────────────────────────
 import React, { useState } from "react";
-import { ArrowLeft, Save, Tag, Building2, ChevronRight } from "lucide-react";
+import { ArrowLeft, Save, Tag, Building2, ChevronRight, KeyRound, Copy, Check } from "lucide-react";
 import { ERP } from "./erpTokens";
 
 const inputStyle: React.CSSProperties = {
@@ -52,6 +52,9 @@ export const Screen_SystemSettings: React.FC<{
   principalTitle?: string;
   logoUrl?: string;
   logoPath?: string;
+  googleClientId?: string;
+  googleSecretConfigured?: boolean;
+  googleRedirectUri?: string;
   updateUrl?: string;
   overviewUrl?: string;
   csrfName?: string;
@@ -64,6 +67,9 @@ export const Screen_SystemSettings: React.FC<{
   principalTitle = "",
   logoUrl = "",
   logoPath = "",
+  googleClientId = "",
+  googleSecretConfigured = false,
+  googleRedirectUri = "",
   updateUrl = "/settings/update",
   overviewUrl = "/admin/settings",
   csrfName,
@@ -75,6 +81,22 @@ export const Screen_SystemSettings: React.FC<{
   const [pName, setPName] = useState(principalName);
   const [pTitle, setPTitle] = useState(principalTitle);
   const [preview, setPreview] = useState(logoUrl);
+  const [gClientId, setGClientId] = useState(googleClientId);
+  const [gSecret, setGSecret] = useState("");
+  const [clearGSecret, setClearGSecret] = useState(false);
+  const [copiedUri, setCopiedUri] = useState(false);
+
+  const effectiveRedirectUri =
+    googleRedirectUri ||
+    (typeof window !== "undefined" ? `${window.location.origin}/auth/google/callback` : "/auth/google/callback");
+
+  const copyRedirectUri = () => {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      void navigator.clipboard.writeText(effectiveRedirectUri);
+      setCopiedUri(true);
+      setTimeout(() => setCopiedUri(false), 2000);
+    }
+  };
 
   const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -152,6 +174,82 @@ export const Screen_SystemSettings: React.FC<{
             </Field>
             <Field label="校長職銜 Principal Title">
               <input type="text" name="principal_title" value={pTitle} onChange={e => setPTitle(e.target.value)} style={inputStyle} />
+            </Field>
+          </FormCard>
+        </div>
+
+        <div style={{ display: "flex", gap: 18, flexWrap: "wrap", marginBottom: 18 }}>
+          <FormCard
+            title="Google Workspace SSO 單一登入設定"
+            subtitle="供登入頁「以 Google Workspace 登入」使用。系統採白名單制：只有在「系統用戶管理」預先登記 Google 電郵的用戶方可透過 SSO 登入。"
+          >
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 14 }}>
+              <Field label="Google OAuth Client ID" hint="例如 xxxxx.apps.googleusercontent.com">
+                <input
+                  type="text"
+                  name="google_oauth_client_id"
+                  value={gClientId}
+                  onChange={e => setGClientId(e.target.value)}
+                  placeholder="1234567890-abcdefg.apps.googleusercontent.com"
+                  style={{ ...inputStyle, fontFamily: ERP.font.mono, fontSize: 12.5 }}
+                />
+              </Field>
+              <Field
+                label="Google OAuth Client Secret"
+                hint={googleSecretConfigured ? "已儲存密鑰（留空代表保持不變）" : "由 Google Cloud Console 取得"}
+              >
+                <div style={{ position: "relative" }}>
+                  <KeyRound size={14} color={ERP.colors.textMuted} style={{ position: "absolute", left: 11, top: "50%", transform: "translateY(-50%)" }} />
+                  <input
+                    type="password"
+                    name="google_oauth_client_secret"
+                    value={gSecret}
+                    onChange={e => { setGSecret(e.target.value); if (e.target.value) setClearGSecret(false); }}
+                    placeholder={googleSecretConfigured ? "已設定（留空代表保持不變，輸入新值可覆寫）" : "GOCSPX-..."}
+                    autoComplete="new-password"
+                    style={{ ...inputStyle, paddingLeft: 32, fontFamily: ERP.font.mono, fontSize: 12.5 }}
+                  />
+                </div>
+                {googleSecretConfigured && (
+                  <label style={{ display: "inline-flex", alignItems: "center", gap: 6, marginTop: 6, fontSize: 11.5, color: ERP.colors.textMuted, cursor: "pointer" }}>
+                    <input
+                      type="checkbox"
+                      name="clear_google_secret"
+                      value="1"
+                      checked={clearGSecret}
+                      onChange={e => setClearGSecret(e.target.checked)}
+                    />
+                    清除已儲存的 Client Secret
+                  </label>
+                )}
+              </Field>
+            </div>
+
+            <Field
+              label="授權回呼網址 Authorized Redirect URI"
+              hint="請將此網址完整貼到 Google Cloud Console → OAuth 2.0 憑證的「已授權的重新導向 URI」"
+            >
+              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <input
+                  type="text"
+                  readOnly
+                  value={effectiveRedirectUri}
+                  style={{ ...inputStyle, background: "#F8FAFC", fontFamily: ERP.font.mono, fontSize: 12.5, color: ERP.colors.textSecondary }}
+                />
+                <button
+                  type="button"
+                  onClick={copyRedirectUri}
+                  style={{
+                    display: "inline-flex", alignItems: "center", gap: 5,
+                    padding: "9px 14px", borderRadius: ERP.radius.md,
+                    border: `1px solid ${ERP.colors.border}`, background: ERP.colors.surface,
+                    color: copiedUri ? "#047857" : ERP.colors.textSecondary,
+                    fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap", fontFamily: ERP.font.family,
+                  }}
+                >
+                  {copiedUri ? <><Check size={13} /> 已複製</> : <><Copy size={13} /> 複製 URI</>}
+                </button>
+              </div>
             </Field>
           </FormCard>
         </div>

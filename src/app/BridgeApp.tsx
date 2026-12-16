@@ -1247,6 +1247,9 @@ export const BridgeApp: React.FC<{ config: StsBridgeConfig }> = ({ config }) => 
           principalTitle={config.principalTitle || ""}
           logoUrl={config.schoolLogoUrl || ""}
           logoPath={config.schoolLogoPath || ""}
+          googleClientId={(config as any).googleClientId || ""}
+          googleSecretConfigured={!!(config as any).googleSecretConfigured}
+          googleRedirectUri={(config as any).googleRedirectUri || ""}
           updateUrl={config.storeUrl || "/settings/update"}
           overviewUrl={config.listUrl || "/admin/settings"}
           csrfName={config.csrfName}
