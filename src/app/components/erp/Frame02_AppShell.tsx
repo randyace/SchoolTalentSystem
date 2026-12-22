@@ -3,15 +3,15 @@
 // IA source: LALP_SITEMAP_AND_FEATURES.md §4 Teacher left-nav
 // 6 task-based groups. Light sidebar default. Mobile responsive.
 // ─────────────────────────────────────────────────────────────────────────────
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   GraduationCap, LayoutDashboard, ClipboardList, Users, List as ListIcon, PlusCircle,
   BookOpen, Sliders, LayoutGrid,
   CalendarDays, Award, Tag, FolderOpen, ScanQrCode,
   Layers, UserCheck,
   Database, Sparkles, ShieldCheck, Settings, Network, Code2, Trophy, Cpu, Building2,
-  ChevronDown, ChevronRight, Bell, Search, Globe, LogOut, HelpCircle, Lock,
-  Menu, X,
+  ChevronDown, ChevronRight, Search, Globe, LogOut, HelpCircle, Lock,
+  Menu, X, Loader2, ArrowUpRight,
 } from "lucide-react";
 import { ERP } from "./erpTokens";
 
@@ -147,6 +147,431 @@ const SB = {
   footerText:   "#94A3B8",
   shadow:       "2px 0 12px rgba(0,0,0,0.06)",
   lockedText:   "#CBD5E1",
+};
+
+/* ── Global Omnibox Search Component ─────────────────────────────────────── */
+type GlobalSearchItem = {
+  id: number | string;
+  title: string;
+  subtitle?: string;
+  href: string;
+};
+
+type GlobalSearchGroup = {
+  key: string;
+  module_zh: string;
+  module_en: string;
+  module_href: string;
+  count: number;
+  items: GlobalSearchItem[];
+};
+
+const GlobalOmniboxSearch: React.FC<{ isAdmin: boolean }> = ({ isAdmin }) => {
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [dbGroups, setDbGroups] = useState<GlobalSearchGroup[]>([]);
+  const [dbTotal, setDbTotal] = useState(0);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  // Close dropdown on outside click or Escape
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        inputRef.current?.blur();
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setOpen(true);
+        inputRef.current?.focus();
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, []);
+
+  // Client-side instant match against sidebar modules
+  const trimmed = query.trim();
+  const qLower = trimmed.toLowerCase();
+  const matchedNavItems: GlobalSearchItem[] = trimmed
+    ? NAV_GROUPS.flatMap(g => {
+        if (g.adminOnly && !isAdmin) return [];
+        return g.items
+          .filter(
+            item =>
+              item.zhLabel.toLowerCase().includes(qLower) ||
+              item.enLabel.toLowerCase().includes(qLower) ||
+              g.zhTitle.toLowerCase().includes(qLower) ||
+              (item.screenId || "").toLowerCase().includes(qLower),
+          )
+          .map(item => ({
+            id: item.id,
+            title: `${item.zhLabel} · ${item.enLabel}`,
+            subtitle: `${g.zhTitle} (${g.enTitle})`,
+            href: item.href || "/dashboard",
+          }));
+      })
+    : [];
+
+  // Debounced live DB search across all modules
+  useEffect(() => {
+    if (!trimmed) {
+      setDbGroups([]);
+      setDbTotal(0);
+      setLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/system/global-search?q=${encodeURIComponent(trimmed)}`, {
+          credentials: "same-origin",
+          headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (!cancelled && data && data.ok) {
+          setDbGroups(Array.isArray(data.groups) ? data.groups : []);
+          setDbTotal(Number(data.total_matches || 0));
+        }
+      } catch {
+        if (!cancelled) {
+          setDbGroups([]);
+          setDbTotal(0);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }, 220);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [trimmed]);
+
+  const totalRecordMatches = dbTotal;
+  const totalCategoryCount = dbGroups.length + (matchedNavItems.length > 0 ? 1 : 0);
+
+  return (
+    <div ref={wrapRef} style={{ position: "relative", flexShrink: 0 }}>
+      <style>{`@keyframes stsOmniboxSpin { to { transform: rotate(360deg); } }`}</style>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 7,
+          background: open ? ERP.colors.surface : ERP.colors.pageBg,
+          border: `1.5px solid ${open ? ERP.colors.accent : ERP.colors.border}`,
+          boxShadow: open ? `0 0 0 3px ${ERP.colors.accent}18` : "none",
+          borderRadius: ERP.radius.md,
+          padding: "5px 11px",
+          width: open ? 270 : 220,
+          transition: "all 0.16s ease",
+        }}
+      >
+        {loading ? (
+          <Loader2
+            size={13}
+            color={ERP.colors.accent}
+            style={{ flexShrink: 0, animation: "stsOmniboxSpin 0.8s linear infinite" }}
+          />
+        ) : (
+          <Search size={13} color={open ? ERP.colors.accent : ERP.colors.textMuted} style={{ flexShrink: 0 }} />
+        )}
+        <input
+          ref={inputRef}
+          value={query}
+          onFocus={() => setOpen(true)}
+          onChange={e => {
+            setQuery(e.target.value);
+            if (!open) setOpen(true);
+          }}
+          placeholder="搜尋全站紀錄、學生、活動、模組…"
+          style={{
+            border: "none",
+            background: "transparent",
+            fontSize: 12.5,
+            color: ERP.colors.textPrimary,
+            outline: "none",
+            width: "100%",
+            fontFamily: ERP.font.family,
+          }}
+        />
+        {query ? (
+          <button
+            type="button"
+            onClick={() => {
+              setQuery("");
+              setDbGroups([]);
+              setDbTotal(0);
+              inputRef.current?.focus();
+            }}
+            style={{
+              border: "none",
+              background: "transparent",
+              padding: 0,
+              cursor: "pointer",
+              display: "flex",
+              color: ERP.colors.textMuted,
+            }}
+            title="清除"
+          >
+            <X size={13} />
+          </button>
+        ) : (
+          <span
+            style={{
+              fontSize: 10,
+              fontWeight: 700,
+              color: ERP.colors.textMuted,
+              background: "#fff",
+              border: `1px solid ${ERP.colors.border}`,
+              borderRadius: 4,
+              padding: "1px 5px",
+              flexShrink: 0,
+            }}
+          >
+            ⌘K
+          </span>
+        )}
+      </div>
+
+      {open && trimmed !== "" && (
+        <div
+          style={{
+            position: "absolute",
+            right: 0,
+            top: 42,
+            width: "min(480px, calc(100vw - 24px))",
+            maxHeight: "min(72vh, 560px)",
+            background: ERP.colors.surface,
+            border: `1px solid ${ERP.colors.border}`,
+            borderRadius: 12,
+            boxShadow: "0 18px 44px rgba(15, 23, 42, 0.18)",
+            zIndex: 700,
+            display: "flex",
+            flexDirection: "column",
+            overflow: "hidden",
+            fontFamily: ERP.font.family,
+          }}
+        >
+          {/* Summary Header */}
+          <div
+            style={{
+              padding: "10px 14px",
+              background: "#F8FAFC",
+              borderBottom: `1px solid ${ERP.colors.border}`,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+              flexShrink: 0,
+            }}
+          >
+            <span style={{ fontSize: 12, fontWeight: 700, color: ERP.colors.textPrimary }}>
+              關鍵字「<span style={{ color: ERP.colors.accent }}>{trimmed}</span>」搜尋結果
+            </span>
+            <span style={{ fontSize: 11, fontWeight: 700, color: ERP.colors.textSecondary }}>
+              {loading
+                ? "檢索中…"
+                : `共 ${totalCategoryCount} 類模組 · ${totalRecordMatches + matchedNavItems.length} 筆相符`}
+            </span>
+          </div>
+
+          {/* Category Quick-Count Chips */}
+          {(matchedNavItems.length > 0 || dbGroups.length > 0) && (
+            <div
+              style={{
+                padding: "8px 14px",
+                borderBottom: `1px solid ${ERP.colors.border}`,
+                background: "#FFFFFF",
+                display: "flex",
+                gap: 6,
+                flexWrap: "wrap",
+                flexShrink: 0,
+              }}
+            >
+              {matchedNavItems.length > 0 && (
+                <span
+                  style={{
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    padding: "2px 8px",
+                    borderRadius: 999,
+                    background: "#F1F5F9",
+                    color: "#334155",
+                    border: "1px solid #CBD5E1",
+                  }}
+                >
+                  功能頁面 ({matchedNavItems.length})
+                </span>
+              )}
+              {dbGroups.map(g => (
+                <a
+                  key={g.key}
+                  href={g.module_href}
+                  style={{
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    padding: "2px 8px",
+                    borderRadius: 999,
+                    background: ERP.colors.accentPale,
+                    color: ERP.colors.accent,
+                    border: "1px solid #BFDBFE",
+                    textDecoration: "none",
+                  }}
+                >
+                  {g.module_zh} ({g.count})
+                </a>
+              ))}
+            </div>
+          )}
+
+          {/* Grouped Results List */}
+          <div style={{ overflowY: "auto", flex: 1 }}>
+            {!loading && matchedNavItems.length === 0 && dbGroups.length === 0 && (
+              <div style={{ padding: "28px 18px", textAlign: "center", color: ERP.colors.textMuted, fontSize: 12.5 }}>
+                找不到與「{trimmed}」相符的紀錄或功能模組。
+              </div>
+            )}
+
+            {/* Matched Navigation Modules */}
+            {matchedNavItems.length > 0 && (
+              <div>
+                <div
+                  style={{
+                    padding: "7px 14px",
+                    background: "#F8FAFC",
+                    borderBottom: `1px solid ${ERP.colors.border}`,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                  }}
+                >
+                  <span style={{ fontSize: 11, fontWeight: 800, color: "#475569", letterSpacing: "0.03em" }}>
+                    功能模組導航 · Modules
+                  </span>
+                  <span style={{ fontSize: 10.5, fontWeight: 700, color: ERP.colors.textMuted }}>
+                    {matchedNavItems.length} 項功能
+                  </span>
+                </div>
+                {matchedNavItems.slice(0, 6).map(item => (
+                  <a
+                    key={String(item.id)}
+                    href={item.href}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 10,
+                      padding: "9px 14px",
+                      borderBottom: `1px solid ${ERP.colors.border}`,
+                      textDecoration: "none",
+                      color: "inherit",
+                    }}
+                    onMouseEnter={e => { e.currentTarget.style.background = "#F8FAFC"; }}
+                    onMouseLeave={e => { e.currentTarget.style.background = "transparent"; }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 12.5, fontWeight: 700, color: ERP.colors.textPrimary, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {item.title}
+                      </div>
+                      {item.subtitle && (
+                        <div style={{ fontSize: 11, color: ERP.colors.textMuted, marginTop: 1 }}>
+                          {item.subtitle}
+                        </div>
+                      )}
+                    </div>
+                    <ArrowUpRight size={13} color={ERP.colors.textMuted} style={{ flexShrink: 0 }} />
+                  </a>
+                ))}
+              </div>
+            )}
+
+            {/* Matched Database Records per Module */}
+            {dbGroups.map(group => (
+              <div key={group.key}>
+                <div
+                  style={{
+                    padding: "7px 14px",
+                    background: "#F8FAFC",
+                    borderBottom: `1px solid ${ERP.colors.border}`,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 8,
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <span style={{ fontSize: 11.5, fontWeight: 800, color: ERP.colors.textPrimary }}>
+                      {group.module_zh}
+                    </span>
+                    <span style={{ fontSize: 10.5, color: ERP.colors.textMuted }}>
+                      {group.module_en}
+                    </span>
+                  </div>
+                  <a
+                    href={group.module_href}
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: ERP.colors.accent,
+                      textDecoration: "none",
+                    }}
+                  >
+                    共 {group.count} 筆相符 →
+                  </a>
+                </div>
+
+                {group.items.map(rec => (
+                  <a
+                    key={`${group.key}-${rec.id}`}
+                    href={rec.href}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 10,
+                      padding: "9px 14px",
+                      borderBottom: `1px solid ${ERP.colors.border}`,
+                      textDecoration: "none",
+                      color: "inherit",
+                    }}
+                    onMouseEnter={e => { e.currentTarget.style.background = "#EFF6FF"; }}
+                    onMouseLeave={e => { e.currentTarget.style.background = "transparent"; }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: ERP.colors.textPrimary, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {rec.title}
+                      </div>
+                      {rec.subtitle && (
+                        <div style={{ fontSize: 11, color: ERP.colors.textMuted, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          {rec.subtitle}
+                        </div>
+                      )}
+                    </div>
+                    <ArrowUpRight size={13} color={ERP.colors.accent} style={{ flexShrink: 0 }} />
+                  </a>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 };
 
 /* ── Language Switcher ───────────────────────────────────────────────────── */
@@ -521,7 +946,6 @@ export const Frame02_AppShell: React.FC<AppShellProps> = ({
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
     Object.fromEntries(NAV_GROUPS.map(g => [g.id, true]))
   );
-  const [notifOpen,   setNotifOpen]   = useState(false);
   const [mobileOpen,  setMobileOpen]  = useState(false);
   const [isMobile,    setIsMobile]    = useState(false);
   const [isNarrowPhone, setIsNarrowPhone] = useState(false);
@@ -665,75 +1089,11 @@ export const Frame02_AppShell: React.FC<AppShellProps> = ({
 
         <div style={{ flex: 1 }} />
 
-        {/* Search — hidden on small mobile */}
-        {!isMobile && (
-          <div style={{
-            display: "flex", alignItems: "center", gap: 7,
-            background: ERP.colors.pageBg, border: `1px solid ${ERP.colors.border}`,
-            borderRadius: ERP.radius.md, padding: "5px 11px", width: 180, flexShrink: 0,
-          }}>
-            <Search size={13} color={ERP.colors.textMuted} />
-            <input placeholder="搜尋功能…" style={{
-              border: "none", background: "transparent",
-              fontSize: 13, color: ERP.colors.textPrimary,
-              outline: "none", width: "100%", fontFamily: ERP.font.family,
-            }} />
-          </div>
-        )}
+        {/* Universal Omnibox Search across all modules & records — hidden on small mobile */}
+        {!isMobile && <GlobalOmniboxSearch isAdmin={isAdmin} />}
 
         {/* Lang switcher */}
         {!isMobile && <LangSwitcher />}
-
-        {/* Notifications */}
-        <div style={{ position: "relative" }}>
-          <button
-            onClick={() => setNotifOpen(!notifOpen)}
-            style={{
-              background: "transparent", border: `1px solid ${ERP.colors.border}`,
-              cursor: "pointer", padding: 6, borderRadius: ERP.radius.md,
-              color: ERP.colors.textSecondary, display: "flex", position: "relative",
-            }}
-          >
-            <Bell size={16} />
-            <span style={{
-              position: "absolute", top: 4, right: 4,
-              width: 7, height: 7,
-              background: ERP.colors.red, borderRadius: "50%",
-              border: "1.5px solid #fff",
-            }} />
-          </button>
-          {notifOpen && (
-            <div style={{
-              position: "absolute",
-              right: isMobile ? 0 : 0,
-              top: 42,
-              width: isMobile ? "min(320px, calc(100vw - 24px))" : 300,
-              maxWidth: "calc(100vw - 24px)",
-              background: ERP.colors.surface, border: `1px solid ${ERP.colors.border}`,
-              borderRadius: ERP.radius.lg, boxShadow: ERP.shadow.xl, zIndex: 500, overflow: "hidden",
-              boxSizing: "border-box",
-            }}>
-              <div style={{ padding: "11px 14px", borderBottom: `1px solid ${ERP.colors.border}`, display: "flex", justifyContent: "space-between" }}>
-                <span style={{ fontSize: 13, fontWeight: 700, color: ERP.colors.textPrimary }}>系統通知</span>
-                <span style={{ fontSize: 11, color: ERP.colors.accent, cursor: "pointer" }}>全部已讀</span>
-              </div>
-              {[
-                { dot: ERP.colors.amber,   text: "1 個角色待認領 — 王嘉欣",  time: "3 分鐘前" },
-                { dot: ERP.colors.red,     text: "成就審批：4 項待處理",       time: "10 分鐘前" },
-                { dot: ERP.colors.success, text: "eClass CSV 數據匯入成功",    time: "1 小時前" },
-                { dot: ERP.colors.accent,  text: "ACORN 重算完成 — F2A",       time: "2 小時前" },
-              ].map((n, i) => (
-                <div key={i} style={{ padding: "9px 14px", borderBottom: `1px solid ${ERP.colors.border}`, display: "flex", gap: 9, cursor: "pointer" }}>
-                  <div style={{ width: 7, height: 7, borderRadius: "50%", background: n.dot, marginTop: 5, flexShrink: 0 }} />
-                  <div>
-                    <div style={{ fontSize: 13, color: ERP.colors.textPrimary, lineHeight: 1.4 }}>{n.text}</div>
-                    <div style={{ fontSize: 11, color: ERP.colors.textMuted, marginTop: 1 }}>{n.time}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
 
         {/* User avatar → profile */}
         <a
