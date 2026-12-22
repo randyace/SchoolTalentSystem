@@ -45,7 +45,8 @@ import { Screen01_Dashboard } from "./components/lalp/Screen01_Dashboard";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Screen_StudentBatchCreate } from "./components/erp/Screen_StudentBatchCreate";
 import { Screen_ClassDetails } from "./components/erp/Screen_ClassDetails";
-import { Screen_Staff } from "./components/erp/Screen_Staff";
+import { Screen_AccountProfile } from "./components/erp/Screen_AccountProfile";
+import { Screen_DevRouteLabelShowcase } from "./components/erp/Screen_DevRouteLabelShowcase";
 import { Screen_ClubManagement, ClubRosterView } from "./components/erp/Screen_ClubManagement";
 import { Screen_GroupProjects } from "./components/erp/Screen_GroupProjects";
 import { Screen_ProjectGroups } from "./components/erp/Screen_ProjectGroups";
@@ -90,6 +91,8 @@ export type StsBridgePage =
   | "acorn-engine"
   | "conduct-types"
   | "roles-positions"
+  | "dev-routes"
+  | "account-profile"
   | "api-docs"
   | "api-automation"
   | "scores"
@@ -528,7 +531,7 @@ function shell(navId: string, children: React.ReactNode, config?: StsBridgeConfi
       currentUser={user}
       logoutUrl={logoutUrl}
       profileUrl={profileUrl}
-      isAdmin={role === "admin"}
+      isAdmin={role === "admin" || role === "super_admin"}
       schoolName={schoolName}
       schoolNameEn={schoolNameEn}
       academicYear={academicYear}
@@ -797,23 +800,37 @@ export const BridgeApp: React.FC<{ config: StsBridgeConfig }> = ({ config }) => 
         />
       ));
 
-    case "staff":
-      return wrap(nav || "staff", (
-        <Screen_Staff
-          staff={config.staff || []}
-          openForm={!!config.openForm}
-          staffId={config.staffId ?? null}
-          initialStaff={config.initialStaff}
-          storeUrl={config.storeUrl || "/staff/store"}
-          updateUrl={config.updateUrl || "/staff/update"}
-          deleteUrl={config.deleteUrl || "/staff/delete"}
-          listUrl={config.listUrl || "/staff"}
-          createUrl={config.createUrl || "/staff/create"}
-          editUrlBase={config.editUrlBase || "/staff/edit"}
+    case "account-profile":
+      return wrap(
+        nav || "account-profile",
+        <Screen_AccountProfile
+          account={(config as any).account ?? null}
+          googleConfigured={(config as any).googleConfigured ?? true}
+          bindGoogleUrl={(config as any).bindGoogleUrl || "/auth/google/login"}
+          unbindGoogleUrl={(config as any).unbindGoogleUrl || "/profile/unbind-google"}
+          updateProfileUrl={(config as any).updateProfileUrl || "/profile/update"}
+          changePasswordUrl={(config as any).changePasswordUrl || "/profile/change-password"}
+          dashboardUrl={(config as any).dashboardUrl || "/dashboard"}
+          logoutUrl={config.logoutUrl || "/logout"}
+          csrfName={config.csrfName}
+          csrfHash={config.csrfHash}
           flashSuccess={config.flashSuccess}
           flashError={config.flashError}
-        />
-      ));
+        />,
+      );
+
+    case "dev-routes":
+      return wrap(nav || "dev-routes", <Screen_DevRouteLabelShowcase />);
+
+    case "staff":
+      return wrap(
+        nav || "roles-positions",
+        <Screen_RolesPositions
+          rolesUrl={config.rolesUrl || "/api/system-config/roles"}
+          csrfName={config.csrfName}
+          csrfHash={config.csrfHash}
+        />,
+      );
 
     case "system-users":
       return wrap(
@@ -1342,12 +1359,15 @@ export const BridgeApp: React.FC<{ config: StsBridgeConfig }> = ({ config }) => 
         <Screen_SystemAdminHome onNavigate={(id) => {
           const map: Record<string, string> = {
             "system-settings": "/settings",
+            "system-users": "/admin/users",
             "acorn-engine": "/admin/acorn-engine",
             "tier-mapping": "/teacher/tiers",
             "conduct-types": "/teacher/conduct-types",
             "activity-categories": "/teacher/activity-categories",
             "departments": "/teacher/departments",
             "roles-positions": "/teacher/roles",
+            "assessment-weights": "/term-weightings",
+            "dev-routes": "/teacher/dev",
             "data-import": "/roster",
             "api-docs": "/api/docs",
             "api-automation": "/api/automation",
@@ -1356,7 +1376,7 @@ export const BridgeApp: React.FC<{ config: StsBridgeConfig }> = ({ config }) => 
             "sync-permissions": "/admin/audit-logs",
             "desensitize-audit": "/admin/audit-logs",
           };
-          go(map[id] || "/settings");
+          go(map[id] || "/admin/settings");
         }} />
       ));
 

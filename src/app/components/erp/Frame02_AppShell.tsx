@@ -121,7 +121,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: "conduct-types",       zhLabel: "行為考勤類別",     enLabel: "Conduct & Att. Types", icon: <Sliders     size={15} />, screenId: "1.G.2",   href: "/teacher/conduct-types" },
       { id: "activity-categories", zhLabel: "學生活動類別",     enLabel: "Activity Categories",  icon: <Tag         size={15} />, screenId: "1.G.3",   href: "/teacher/activity-categories" },
       { id: "departments",         zhLabel: "負責科組／部門",   enLabel: "Departments & Depts",  icon: <Building2   size={15} />, screenId: "1.G.4",   href: "/teacher/departments" },
-      { id: "dev-routes",        zhLabel: "路由標籤元件",     enLabel: "Dev Route Labels",     icon: <Code2       size={15} />, screenId: "DEV",     href: "/dashboard" },
+      { id: "dev-routes",        zhLabel: "路由標籤元件",     enLabel: "Dev Route Labels",     icon: <Code2       size={15} />, screenId: "DEV",     href: "/teacher/dev" },
       { id: "roles-positions",   zhLabel: "角色與崗位",       enLabel: "Roles & Positions",    icon: <Tag         size={15} />, screenId: "1.D.6",   href: "/teacher/roles" },
       { id: "desensitize-audit", zhLabel: "脫敏與審計",       enLabel: "De-sensitize & Audit", icon: <ShieldCheck size={15} />, screenId: "1.F.0.8", href: "/admin/audit-logs" },
     ],
@@ -549,8 +549,12 @@ export const Frame02_AppShell: React.FC<AppShellProps> = ({
   };
   const toggleGroup = (id: string) => setExpandedGroups(p => ({ ...p, [id]: !p[id] }));
 
+  const isAccountProfile = effectiveId === "account-profile";
   const activeGroup = NAV_GROUPS.find(g => g.items.some(i => i.id === effectiveId));
   const activeItem  = NAV_GROUPS.flatMap(g => g.items).find(i => i.id === effectiveId);
+  const breadcrumbGroup = isAccountProfile ? "個人設定" : (activeGroup?.zhTitle ?? "—");
+  const breadcrumbItem  = isAccountProfile ? "帳戶管理" : (activeItem?.zhLabel ?? "—");
+  const breadcrumbScreenId = isAccountProfile ? "PROFILE" : activeItem?.screenId;
   const [enLine1, enLine2] = splitSchoolEn(schoolNameEn);
   const ayLabel = formatAyLabel(academicYear);
   const zhLine = (schoolName || "").trim() || "學校";
@@ -639,22 +643,22 @@ export const Frame02_AppShell: React.FC<AppShellProps> = ({
         }}>
           {!isMobile && <span style={{ whiteSpace: "nowrap" }}>首頁</span>}
           {!isMobile && <ChevronRight size={12} style={{ flexShrink: 0 }} />}
-          {!isMobile && <span style={{ whiteSpace: "nowrap" }}>{activeGroup?.zhTitle ?? "—"}</span>}
+          {!isMobile && <span style={{ whiteSpace: "nowrap" }}>{breadcrumbGroup}</span>}
           {!isMobile && <ChevronRight size={12} style={{ flexShrink: 0 }} />}
           <span style={{
             color: ERP.colors.textPrimary, fontWeight: 600,
             whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
           }}>
-            {activeItem?.zhLabel ?? "—"}
+            {breadcrumbItem}
           </span>
-          {activeItem?.screenId && !isMobile && (
+          {breadcrumbScreenId && !isMobile && (
             <span style={{
               marginLeft: 5, fontSize: 10, fontWeight: 700,
               color: ERP.colors.textMuted, background: ERP.colors.pageBg,
               border: `1px solid ${ERP.colors.border}`, borderRadius: ERP.radius.xs,
               padding: "1px 5px", flexShrink: 0,
             }}>
-              {activeItem.screenId}
+              {breadcrumbScreenId}
             </span>
           )}
         </div>

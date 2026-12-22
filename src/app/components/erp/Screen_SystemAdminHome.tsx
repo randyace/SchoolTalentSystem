@@ -36,6 +36,24 @@ const CATEGORIES: AdminCategory[] = [
     enTitle: "General",
     cards: [
       {
+        id: "system-settings",
+        zhLabel: "系統設定",
+        enLabel: "System Settings",
+        description: "學校品牌校徽、校長簽署及 Google Workspace SSO 憑證設定",
+        icon: <Settings size={22} />,
+        accentColor: ERP.colors.accent,
+        status: "stable",
+      },
+      {
+        id: "system-users",
+        zhLabel: "系統用戶管理",
+        enLabel: "System Users",
+        description: "管理教職員／學生帳號、Google SSO 預先登記及 Excel 批量匯入",
+        icon: <ShieldCheck size={22} />,
+        accentColor: "#2563EB",
+        status: "stable",
+      },
+      {
         id: "data-import",
         zhLabel: "數據匯入",
         enLabel: "Data Import",

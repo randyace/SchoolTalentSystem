@@ -8,7 +8,7 @@ import { ERP } from "./erpTokens";
 import {
   Users, UserCheck, Lock, Search, Shield, ShieldCheck, ShieldOff,
   CheckCircle2, XCircle, Loader2, ChevronLeft, ChevronRight, RefreshCw,
-  UserPlus, X, KeyRound, Shuffle, Pencil, Mail,
+  UserPlus, X, KeyRound, Shuffle, Pencil, Mail, FileSpreadsheet, Upload,
 } from "lucide-react";
 import { UserSecurityPanel } from "./UserSecurityPanel";
 
@@ -167,6 +167,83 @@ export function Screen_SystemUserList({
   });
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [showPwd, setShowPwd] = useState(false);
+
+  // Staff Google SSO Bulk Excel / CSV Import Modal state
+  type ImportPreviewItem = {
+    login: string;
+    name: string;
+    google_email: string;
+    groups: string;
+    role: string;
+    action: "create" | "update" | "unchanged";
+    existing_id: number | null;
+  };
+  const [showImport, setShowImport] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importDomain, setImportDomain] = useState("@g.pooitun.edu.hk");
+  const [importRole, setImportRole] = useState("staff");
+  const [scanExtraCols, setScanExtraCols] = useState(true);
+  const [importLoading, setImportLoading] = useState(false);
+  const [importError, setImportError] = useState("");
+  const [importPreview, setImportPreview] = useState<{
+    summary: { total_unique: number; to_create: number; to_update: number; unchanged: number; domain: string; default_role: string };
+    items: ImportPreviewItem[];
+  } | null>(null);
+
+  const openImportModal = () => {
+    setImportFile(null);
+    setImportError("");
+    setImportPreview(null);
+    setShowImport(true);
+  };
+
+  const runStaffImport = async (mode: "preview" | "execute") => {
+    if (!importFile) {
+      setImportError("請先選擇 Excel (.xlsx / .xls) 或 CSV 檔案。");
+      return;
+    }
+    setImportLoading(true);
+    setImportError("");
+    const baseApi = systemUsersUrl.replace(/\/$/, "");
+    const importUrl = `${baseApi}/import`;
+    try {
+      const fd = new FormData();
+      fd.append("file", importFile);
+      fd.append("mode", mode);
+      fd.append("email_domain", importDomain.trim() || "@g.pooitun.edu.hk");
+      fd.append("default_role", importRole);
+      fd.append("scan_all_login_cols", scanExtraCols ? "1" : "0");
+
+      const res = await fetch(importUrl, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
+        body: fd,
+      });
+      const json = await parseJsonOrFallback(res, {});
+      if (!res.ok || !json?.ok) {
+        setImportError(json?.message || "檔案解析或匯入失敗，請檢查檔案格式。");
+        return;
+      }
+      if (mode === "preview") {
+        setImportPreview({
+          summary: json.summary,
+          items: Array.isArray(json.items) ? json.items : [],
+        });
+      } else {
+        setShowImport(false);
+        setImportPreview(null);
+        setImportFile(null);
+        setToast(json.message || "批量匯入教職員 Google SSO 完成");
+        setTimeout(() => setToast(null), 5000);
+        await fetchList();
+      }
+    } catch {
+      setImportError("連線錯誤，請重試。");
+    } finally {
+      setImportLoading(false);
+    }
+  };
 
   useEffect(() => {
     const check = () => setIsMobile(window.innerWidth < 768);
@@ -382,6 +459,19 @@ export function Screen_SystemUserList({
               }}
             >
               <RefreshCw size={13} /> 重新整理
+            </button>
+            <button
+              type="button"
+              onClick={openImportModal}
+              style={{
+                display: "inline-flex", alignItems: "center", gap: 6,
+                padding: "8px 13px", borderRadius: 8,
+                border: "1px solid #A7F3D0", background: "#ECFDF5",
+                color: "#065F46", fontSize: 12, fontWeight: 700,
+                fontFamily: F, cursor: "pointer",
+              }}
+            >
+              <FileSpreadsheet size={14} /> 批量匯入教職員 Excel
             </button>
             <button
               type="button"
@@ -1004,6 +1094,240 @@ export function Screen_SystemUserList({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {showImport && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => !importLoading && setShowImport(false)}
+          style={{
+            position: "fixed", inset: 0, zIndex: 85,
+            background: "rgba(15,23,42,0.5)",
+            display: "flex", alignItems: "center", justifyContent: "center", padding: 16,
+          }}
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            style={{
+              width: "100%", maxWidth: 740, maxHeight: "90vh",
+              background: ERP.colors.surface, borderRadius: 14,
+              border: `1px solid ${ERP.colors.border}`,
+              boxShadow: "0 24px 60px rgba(15,23,42,0.28)",
+              display: "flex", flexDirection: "column", overflow: "hidden", fontFamily: F,
+            }}
+          >
+            <div style={{
+              display: "flex", alignItems: "center", justifyContent: "space-between",
+              padding: "16px 20px", borderBottom: `1px solid ${ERP.colors.border}`,
+              background: "linear-gradient(180deg, #ECFDF5 0%, #fff 100%)", flexShrink: 0,
+            }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <div style={{
+                  width: 38, height: 38, borderRadius: 10, background: "#D1FAE5",
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                }}>
+                  <FileSpreadsheet size={19} color="#047857" />
+                </div>
+                <div>
+                  <div style={{ fontSize: 16, fontWeight: 800, color: ERP.colors.textPrimary }}>
+                    批量匯入教職員 Google SSO 帳戶 (Excel / CSV)
+                  </div>
+                  <div style={{ fontSize: 11.5, color: ERP.colors.textMuted }}>
+                    自動讀取校本表格「User Login」欄位並附加學校 Google 網域（自動去重、不會降級現有 Super Admin）
+                  </div>
+                </div>
+              </div>
+              <button type="button" disabled={importLoading} onClick={() => setShowImport(false)} style={{
+                border: "none", background: "transparent", cursor: "pointer", color: ERP.colors.textMuted,
+              }}><X size={18} /></button>
+            </div>
+
+            <div style={{ padding: 20, overflowY: "auto", display: "flex", flexDirection: "column", gap: 14 }}>
+              <div style={{
+                padding: "11px 14px", borderRadius: 10, background: "#F8FAFC",
+                border: `1px solid ${ERP.colors.border}`, fontSize: 12, color: ERP.colors.textSecondary, lineHeight: 1.55,
+              }}>
+                <strong>支援格式：</strong>校本科組名單 Excel（含 <code>Group Code</code>、<code>User Login</code>、<code>Identity</code>、教師簡稱及右側 <code>VSTACK</code> 欄位）或一般 CSV。
+                <br />
+                <span style={{ color: "#B45309", fontWeight: 600 }}>
+                  提示：如原始 Excel 設有「開啟檔案密碼」，請先在 Excel 打開後另存為無密碼的 <code>.xlsx</code> 或 <code>.csv</code> 再上傳（所有資料僅於校內伺服器本機處理，絕不外傳）。
+                </span>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1.3fr 1fr 1fr", gap: 12 }}>
+                <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: ERP.colors.textSecondary }}>選擇 Excel / CSV 檔案 *</span>
+                  <input
+                    type="file"
+                    accept=".xlsx,.xls,.csv,.tsv"
+                    onChange={e => {
+                      const f = e.target.files?.[0] || null;
+                      setImportFile(f);
+                      setImportPreview(null);
+                      setImportError("");
+                    }}
+                    style={{
+                      padding: "7px 10px", borderRadius: 8, border: `1.5px solid ${ERP.colors.border}`,
+                      fontSize: 12.5, fontFamily: F, background: "#fff",
+                    }}
+                  />
+                </label>
+
+                <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: ERP.colors.textSecondary }}>自動附加 Google SSO 網域</span>
+                  <input
+                    value={importDomain}
+                    onChange={e => { setImportDomain(e.target.value); setImportPreview(null); }}
+                    placeholder="@g.pooitun.edu.hk"
+                    style={{
+                      padding: "8px 12px", borderRadius: 8, border: `1.5px solid ${ERP.colors.border}`,
+                      fontSize: 13, fontFamily: ERP.font.mono, outline: "none",
+                    }}
+                  />
+                </label>
+
+                <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: ERP.colors.textSecondary }}>新匯入帳戶預設身份</span>
+                  <select
+                    value={importRole}
+                    onChange={e => { setImportRole(e.target.value); setImportPreview(null); }}
+                    style={{
+                      padding: "8px 12px", borderRadius: 8, border: `1.5px solid ${ERP.colors.border}`,
+                      fontSize: 13, fontFamily: F, background: "#fff", outline: "none",
+                    }}
+                  >
+                    <option value="staff">普通教職員 (Teacher / Staff)</option>
+                    <option value="admin">系統管理員 (System Admin)</option>
+                    <option value="student">學生 (Student)</option>
+                  </select>
+                </label>
+              </div>
+
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12, color: ERP.colors.textSecondary, cursor: "pointer" }}>
+                <input
+                  type="checkbox"
+                  checked={scanExtraCols}
+                  onChange={e => { setScanExtraCols(e.target.checked); setImportPreview(null); }}
+                />
+                同時掃描同表右側 <code>VSTACK</code> 行政組別欄位內的教職員帳號並自動合併去重
+              </label>
+
+              {importError && (
+                <div style={{
+                  padding: "10px 14px", borderRadius: 8, background: "#FEF2F2",
+                  border: "1px solid #FECACA", color: "#B91C1C", fontSize: 12.5, fontWeight: 600,
+                }}>
+                  {importError}
+                </div>
+              )}
+
+              {importPreview && (
+                <div style={{
+                  border: `1px solid ${ERP.colors.border}`, borderRadius: 10, overflow: "hidden",
+                }}>
+                  <div style={{
+                    padding: "10px 14px", background: "#F8FAFC", borderBottom: `1px solid ${ERP.colors.border}`,
+                    display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8,
+                  }}>
+                    <span style={{ fontSize: 12.5, fontWeight: 800, color: ERP.colors.textPrimary }}>
+                      解析預覽：共識別 {importPreview.summary.total_unique} 位不重複教職員
+                    </span>
+                    <div style={{ display: "flex", gap: 8, fontSize: 11.5, fontWeight: 700 }}>
+                      <span style={{ color: "#047857" }}>＋新增 {importPreview.summary.to_create}</span>
+                      <span style={{ color: "#1D4ED8" }}>↻ 更新 SSO {importPreview.summary.to_update}</span>
+                      <span style={{ color: ERP.colors.textMuted }}>= 已存在無變更 {importPreview.summary.unchanged}</span>
+                    </div>
+                  </div>
+                  <div style={{ maxHeight: 260, overflowY: "auto" }}>
+                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                      <thead>
+                        <tr style={{ background: "#FAFAFA", textAlign: "left" }}>
+                          {["User Login", "顯示名稱", "Google SSO 驗證帳號", "科組", "身份", "動作"].map(h => (
+                            <th key={h} style={{ padding: "8px 12px", borderBottom: `1px solid ${ERP.colors.border}`, color: ERP.colors.textMuted, fontSize: 11 }}>
+                              {h}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {importPreview.items.map(item => (
+                          <tr key={item.google_email} style={{ borderBottom: `1px solid ${ERP.colors.border}` }}>
+                            <td style={{ padding: "7px 12px", fontFamily: ERP.font.mono, fontWeight: 700 }}>{item.login}</td>
+                            <td style={{ padding: "7px 12px" }}>{item.name}</td>
+                            <td style={{ padding: "7px 12px", fontFamily: ERP.font.mono, color: "#1D4ED8" }}>{item.google_email}</td>
+                            <td style={{ padding: "7px 12px", color: ERP.colors.textMuted, fontSize: 11 }}>{item.groups || "—"}</td>
+                            <td style={{ padding: "7px 12px", fontWeight: 600 }}>{item.role}</td>
+                            <td style={{ padding: "7px 12px" }}>
+                              {item.action === "create" ? (
+                                <span style={{ padding: "2px 7px", borderRadius: 999, background: "#ECFDF5", color: "#047857", fontWeight: 700, fontSize: 10.5 }}>新增</span>
+                              ) : item.action === "update" ? (
+                                <span style={{ padding: "2px 7px", borderRadius: 999, background: "#EFF6FF", color: "#1D4ED8", fontWeight: 700, fontSize: 10.5 }}>更新 SSO</span>
+                              ) : (
+                                <span style={{ color: ERP.colors.textMuted, fontSize: 10.5 }}>已存在</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div style={{
+              display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10,
+              padding: "14px 20px", borderTop: `1px solid ${ERP.colors.border}`, background: "#FAFAFA", flexShrink: 0,
+            }}>
+              <button
+                type="button"
+                disabled={importLoading}
+                onClick={() => setShowImport(false)}
+                style={{
+                  padding: "9px 14px", borderRadius: 8, border: `1px solid ${ERP.colors.border}`,
+                  background: "#fff", fontSize: 13, fontWeight: 600, fontFamily: F, cursor: "pointer",
+                }}
+              >
+                取消
+              </button>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button
+                  type="button"
+                  disabled={!importFile || importLoading}
+                  onClick={() => void runStaffImport("preview")}
+                  style={{
+                    display: "inline-flex", alignItems: "center", gap: 6,
+                    padding: "9px 15px", borderRadius: 8,
+                    border: `1px solid ${ERP.colors.accent}`, background: "#EFF6FF",
+                    color: ERP.colors.accent, fontSize: 13, fontWeight: 700, fontFamily: F,
+                    cursor: !importFile || importLoading ? "not-allowed" : "pointer",
+                    opacity: !importFile || importLoading ? 0.6 : 1,
+                  }}
+                >
+                  {importLoading && !importPreview ? <Loader2 size={14} style={{ animation: "spin 0.8s linear infinite" }} /> : <Search size={14} />}
+                  1. 解析並預覽名單
+                </button>
+                <button
+                  type="button"
+                  disabled={!importPreview || importLoading || (importPreview.summary.to_create + importPreview.summary.to_update === 0)}
+                  onClick={() => void runStaffImport("execute")}
+                  style={{
+                    display: "inline-flex", alignItems: "center", gap: 6,
+                    padding: "9px 16px", borderRadius: 8, border: "none",
+                    background: "#059669", color: "#fff",
+                    fontSize: 13, fontWeight: 700, fontFamily: F,
+                    cursor: !importPreview || importLoading ? "not-allowed" : "pointer",
+                    opacity: !importPreview || importLoading || (importPreview.summary.to_create + importPreview.summary.to_update === 0) ? 0.5 : 1,
+                  }}
+                >
+                  {importLoading && importPreview ? <Loader2 size={14} style={{ animation: "spin 0.8s linear infinite" }} /> : <Upload size={14} />}
+                  2. 確認寫入系統
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>
